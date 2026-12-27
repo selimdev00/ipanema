@@ -2,11 +2,33 @@ import type { FastifyInstance } from 'fastify'
 import type { Redis } from 'ioredis'
 import type { ServerResponse } from 'node:http'
 import { z } from 'zod'
+// Cache commands fail fast. Subscription setup may take longer on a cold replica.
+// Keep serving the polling endpoint until the subscription is acknowledged.
+export function subscribeCalendar(sub: Pick<Redis, 'subscribe'>, retryMs = 1500) {
+  let stopped = false
+  let timer: NodeJS.Timeout | undefined
+  async function connect() {
+    try {
+      await sub.subscribe('calendar')
+    } catch {
+      if (!stopped) timer = setTimeout(connect, retryMs)
+    }
+  }
+  void connect()
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+  }
+}
 export function streams(app: FastifyInstance, redis: Redis) {
   const viewers = new Map<string, Set<ServerResponse>>()
-  const sub = redis.duplicate({ enableOfflineQueue: true })
+  const sub = redis.duplicate({ enableOfflineQueue: true, commandTimeout: 10000 })
   sub.on('error', () => {})
-  void sub.subscribe('calendar')
+  const stop = subscribeCalendar(sub)
+  app.addHook('onClose', async () => {
+    stop()
+    sub.disconnect()
+  })
   sub.on('message', (_, biz) => {
     for (const r of viewers.get(biz) ?? []) r.write('data: changed\n\n')
   })
