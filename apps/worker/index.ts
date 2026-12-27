@@ -6,7 +6,7 @@ import { db } from '../../packages/database/db.ts'
 import { createServer } from 'node:http'
 import { Counter, Gauge, register } from 'prom-client'
 const consumed = new Counter({ name: 'ipa_consumed', help: 'Received deliveries' })
-const depth = new Gauge({ name: 'ipa_queue_depth', help: 'Ready jobs' })
+
 createServer(async (_, r) => {
   r.setHeader('content-type', register.contentType)
   r.end(await register.metrics())
@@ -19,7 +19,16 @@ async function start() {
   const relay = await conn.createConfirmChannel(),
     worker = await conn.createChannel()
   await relay.assertQueue(queue, { durable: true })
-  await worker.prefetch(4)
+  const monitor = await conn.createChannel()
+  new Gauge({
+    name: 'ipa_queue_depth',
+    help: 'Ready jobs',
+    async collect() {
+      this.set((await monitor.checkQueue(queue)).messageCount)
+    },
+  })
+  // Leave pool headroom for the mock receiver while workers wait for HTTP.
+  await worker.prefetch(2)
   await worker.consume(queue, async (msg) => {
     if (!msg) return
     consumed.inc()
@@ -51,7 +60,9 @@ async function start() {
         await t`update events set delivered=now(),error=null,history=history||jsonb_build_object('at',now(),'error',null) where id=${e.id}`
       })
       worker.ack(msg)
-    } catch {
+    } catch (error) {
+      console.error('Delivery transaction failed', (error as Error).message)
+      await wait(500)
       worker.nack(msg, false, true)
     }
   })
@@ -67,7 +78,6 @@ async function start() {
       return true
     })
     if (!sent) {
-      depth.set((await relay.checkQueue(queue)).messageCount)
       await wait(600)
     }
   }
