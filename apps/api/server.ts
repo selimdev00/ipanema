@@ -1,3 +1,4 @@
+import {streams} from './stream.ts'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import { z } from 'zod'
@@ -14,6 +15,7 @@ if (process.env.DEMO !== '1') throw Error('Demo only')
 const app = Fastify({ bodyLimit: 65536 })
 await app.register(cookie)
 const redis = new Redis(process.env.REDIS_URL!, { enableOfflineQueue: false, commandTimeout: 400 })
+streams(app,redis)
 redis.on('error', () => {})
 collectDefaultMetrics()
 const count = new Counter({ name: 'ipa_requests', help: 'Requests', labelNames: ['code', 'route'] })
@@ -181,7 +183,7 @@ from halls h cross join period where h.biz=${biz} order by name`
   const owner = (external ? 'partner:' + biz : actor) + ':' + op
   const hash = createHash('sha256').update(JSON.stringify(p)).digest('hex')
   const stop = acquisition.startTimer()
-  return db.begin(async (t) => {
+  const answer=await db.begin(async (t) => {
     stop()
     const created =
       await t`insert into requests(actor,key,payload) values(${owner},${idem},${hash}) on conflict do nothing returning key`
@@ -195,6 +197,8 @@ from halls h cross join period where h.biz=${biz} order by name`
     await t`insert into audit(actor,action,biz) values(${owner},${op + ':' + (p.action ?? '')},${biz})`
     return result
   })
+  if(biz){await redis.multi().del('halls:'+biz).publish('calendar',biz).exec().catch(()=>null)}
+  return answer
   async function write(t: Tx): Promise<unknown> {
     if (op === 'create') {
       const name = z.string().trim().min(1).max(80).parse(p.name)
