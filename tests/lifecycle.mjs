@@ -1,10 +1,11 @@
+import { env as testEnv } from 'node:process'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 const { fetch, console } = globalThis
 const biz = '11111111-1111-4111-8111-111111111111'
 let cookie = ''
 async function post(op, p = {}, status = 200) {
-  const res = await fetch('http://127.0.0.1:8086/api/v1/' + op, {
+  const res = await fetch(`http://127.0.0.1:${Number(testEnv.IPANEMA_PORT ?? 8086)}/api/v1/` + op, {
     method: 'POST',
     headers: { cookie, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
     body: JSON.stringify({ biz, ...p }),

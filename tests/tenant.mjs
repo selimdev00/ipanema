@@ -1,8 +1,9 @@
+import { env as testEnv } from 'node:process'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 const { fetch, AbortSignal, TextDecoder, console } = globalThis
-const root = 'http://127.0.0.1:8086/api/v1/'
+const root = `http://127.0.0.1:${Number(testEnv.IPANEMA_PORT ?? 8086)}/api/v1/`
 let cookie = '',
   instance = ''
 async function call(op, body, status = 200, extra = {}) {
