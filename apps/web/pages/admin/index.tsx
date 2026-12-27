@@ -26,7 +26,7 @@ export function Admin() {
   const { data: me, isLoading, error } = useSession()
   const [name, N] = useState(''),
     [org, O] = useState(''),
-    [tab, T] = useState('day'),
+    [selectedTab, T] = useState('day'),
     [edit, E] = useState<Hall | null>()
   const biz = org || me?.businesses[0]?.id || ''
   const { data, error: err, date, pick: D } = useCalendar(biz)
@@ -34,6 +34,9 @@ export function Admin() {
   const items = tabs.filter(([id]) =>
     id === 'report' ? flags?.analytics : id === 'events' ? flags?.hooks : true,
   )
+
+  const tab = items.some(([id]) => id === selectedTab) ? selectedTab : 'day'
+  if (flags && tab !== selectedTab) T(tab)
 
   const { data: details, error: detailsError } = useApi<Details>(
     'details',

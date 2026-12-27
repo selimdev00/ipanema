@@ -81,14 +81,19 @@ export function BookingEditor({
                 {b.phone} · {money(b.quote.total, currency)}
               </strong>
               <span>
-                {clock(minutes(b.starts, zone))} ·{' '}
-                {flags.payments &&
-                  (b.payment === 'paid'
-                    ? 'Оплачено'
-                    : b.payment === 'refunded'
-                      ? 'Возврат'
-                      : 'Не оплачено')}{' '}
-                · {b.status === 'arrived' ? 'Пришёл' : 'Подтверждено'}
+                {clock(minutes(b.starts, zone))}
+                {flags.payments && (
+                  <>
+                    {' · '}
+                    {b.payment === 'paid'
+                      ? 'Оплачено'
+                      : b.payment === 'refunded'
+                        ? 'Возврат'
+                        : 'Не оплачено'}
+                  </>
+                )}
+                {' · '}
+                {b.status === 'arrived' ? 'Пришёл' : 'Подтверждено'}
               </span>
               <div className="flex flex-wrap gap-2">
                 {flags.payments && b.payment !== 'refunded' && (
