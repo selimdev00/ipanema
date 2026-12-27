@@ -6,7 +6,10 @@ for (const width of [1440, 390])
     await page.goto('/')
     await page.getByText('Войти', { exact: true }).click()
     await expect(page.getByTestId('calendar-track')).toHaveCount(31)
-    await page.screenshot({ path: testInfo.outputPath('admin' + width + '.png') })
+    await page.screenshot({
+      animations: 'disabled',
+      path: testInfo.outputPath('admin' + width + '.png'),
+    })
     const reservation = page.getByTestId('reservation').first()
     const slots = Number(await reservation.getAttribute('data-slots'))
     await expect(reservation).toHaveCSS('width', slots * 42 + 'px')
@@ -23,13 +26,32 @@ for (const width of [1440, 390])
     await page.goto('/b/11111111-1111-4111-8111-111111111111')
     await page.getByLabel('Вперёд').click()
     await page.locator('section button').first().click()
+    await page.getByLabel('Телефон').fill('+79' + Date.now().toString().slice(-9))
     await page.getByText('Войти', { exact: true }).click()
-    await page.screenshot({ path: testInfo.outputPath('customer' + width + '.png') })
+    await expect(page.getByText('Подтвердить бронь')).toBeEnabled()
+    await page.screenshot({
+      animations: 'disabled',
+      path: testInfo.outputPath('customer' + width + '.png'),
+    })
     await page.getByText('Подтвердить бронь').click()
     await expect(page.getByText('Бронь подтверждена')).toBeVisible()
     await page.getByText('Готово').click()
     await page.getByText('Мои брони').click()
-    await expect(page.getByTestId('customer-booking').first()).toBeVisible()
+    const rows = page.getByTestId('customer-booking')
+    await expect(rows).toHaveCount(1)
+    await page.goto('/b/22222222-2222-4222-8222-222222222222')
+    await page.getByLabel('Вперёд').click()
+    await page.locator('section button').first().click()
+    await page.getByText('Подтвердить бронь').click()
+    await page.getByText('Готово').click()
+    await page.getByText('Мои брони').click()
+    await expect(rows).toHaveCount(2)
+    for (const company of ['Ипанема', 'Ритм']) {
+      const row = rows.filter({ hasText: company })
+      page.once('dialog', (dialog) => dialog.accept())
+      await row.getByRole('button', { name: 'Отменить бронь' }).click()
+      await expect(row).toContainText('Отменено')
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )

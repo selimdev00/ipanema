@@ -105,6 +105,39 @@ for (let i = 0; i < 30; i++) {
   if (i === 29) assert.fail(JSON.stringify(rows).slice(0, 650))
   await wait(600)
 }
+// Exhaust a delivery, then recover the original event through the admin retry.
+const offline = { ...sub, target: 'mock-offline', attempts: 1, types: ['booking.updated'] }
+const { id: offlineId } = await call('subscription', offline)
+await call('change', { biz, id: ids[1], action: 'confirmed' })
+async function delivery(recovered) {
+  for (let i = 0; i < 40; i++) {
+    const row = (await call('details', { biz })).events.find((e) => e.subscription === offlineId)
+    if (recovered ? row?.delivered : row?.exhausted) return row
+    await wait(500)
+  }
+  assert.fail('Delivery did not reach expected state')
+}
+const failed = await delivery(false)
+assert.match(failed.error, /503/)
+await call('subscription', { ...offline, id: offlineId, target: 'mock' })
+await call('admin', { biz, action: 'retry', id: failed.id })
+const retried = await delivery(true)
+assert.equal(retried.id, failed.id)
+assert.equal(retried.history.length, 2)
+assert.equal(retried.exhausted, false)
+const settingsInput = { biz, zone: 'Asia/Ashgabat', currency: 'TMT', policy }
+await call('policy', { ...settingsInput, currency: 'USD' }, 409)
+await call('policy', { ...settingsInput, zone: 'UTC' }, 409)
+const flags = Object.fromEntries(Object.keys(policy.flags).map((k) => [k, false]))
+await call('policy', { ...settingsInput, policy: { ...policy, flags, limits: {} } })
+await call('report', report, 403)
+await call('admin', { biz, action: 'site', name: 'Disabled' }, 403)
+await call('subscription', sub, 403)
+await call('incoming', fromPartner, 403, headers)
+await call('change', { biz, id: ids[0], action: 'paid' }, 403)
+await call('change', { biz, id: ids[0], action: 'remaining' }, 403)
+await call('book', payload, 403)
+await call('policy', settingsInput)
 await call('login', { phone: '+79990000002', code: '0000' })
 await call('change', { biz, id: ids[0], action: 'cancel' }, 409)
 await call('details', { biz }, 403)
