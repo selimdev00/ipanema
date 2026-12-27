@@ -22,10 +22,21 @@ export type Hooks = {
     subscription: string
     delivered: string | null
     error: string | null
-    attempts: number
+    exhausted: boolean
+    next_try: string
     history: { at: string; error: string | null }[]
   }[]
 }
+function deliveryStatus(event: Hooks['events'][number], zone: string) {
+  if (event.delivered) return 'Доставлено'
+  if (event.exhausted && event.error === 'Отключено') return 'Доставка отключена'
+  const error = event.error?.replace(/^Error: /, '')
+  if (event.exhausted) return error ? 'Попытки исчерпаны · ' + error : 'Попытки исчерпаны'
+  if (!error) return 'В очереди'
+  const next = new Date(event.next_try).toLocaleString('ru-RU', { timeZone: zone })
+  return 'Автоповтор запланирован на ' + next + ' · ' + error
+}
+
 const types = ['booking.created', 'booking.updated', 'booking.cancelled']
 function Editor({
   biz,
@@ -181,13 +192,14 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
       </section>
       <section>
         <h2>История доставки</h2>
+        {events.length > 0 && <p className="text-stone-600">Часовой пояс · {settings.zone}</p>}
         {!events.length && <p>Создайте бронь, чтобы увидеть исходящее событие.</p>}
         {events.map((e) => (
           <div key={e.id} className="row">
             <div className="min-w-0 wrap-anywhere">
               <strong>{e.body.type}</strong> · {e.body.id.slice(0, 8)} ·{' '}
               {subscriptions.find((s) => s.id === e.subscription)?.name ?? e.subscription}
-              <p>{e.delivered ? 'Доставлено' : e.error || 'В очереди'}</p>
+              <p role="status">{deliveryStatus(e, settings.zone)}</p>
               <details>
                 <summary className="cursor-pointer">Попытки ({e.history.length})</summary>
                 {e.history.map((h, i) => (
