@@ -1,0 +1,70 @@
+name: ipanema
+x-app: &app
+  image: ipanema-local
+  pull_policy: never
+  environment: &env
+    DATABASE_URL: postgres://ipa:${DB_PASS:?run sh ops/init.sh}@db/ipa
+    REDIS_URL: redis://cache
+    AMQP_URL: amqp://ipa:${MQ_PASS:?run sh ops/init.sh}@broker
+    MOCK_URL: http://mock:3000
+    DEMO: '1'
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+  restart: on-failure
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: ipa, POSTGRES_PASSWORD: '${DB_PASS}' }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ['CMD', 'pg_isready', '-U', 'ipa'], interval: 2s, retries: 30 }
+  cache:
+    image: redis:7-alpine
+  broker:
+    image: rabbitmq:3.13-alpine
+    environment: { RABBITMQ_DEFAULT_USER: ipa, RABBITMQ_DEFAULT_PASS: '${MQ_PASS}' }
+    volumes: [queue:/var/lib/rabbitmq]
+    hostname: broker
+  migrate:
+    build: .
+    image: ipanema-local
+    environment: *env
+    command: [tsx, packages/database/migrate.ts]
+    depends_on:
+      db: { condition: service_healthy }
+  api:
+    <<: *app
+    deploy: { replicas: 2 }
+  mock:
+    <<: *app
+    command: [tsx, apps/mock-crm/server.ts]
+  worker:
+    deploy: { replicas: 2 }
+    <<: *app
+    command: [tsx, apps/worker/index.ts]
+  proxy:
+    image: nginx:alpine
+    volumes: [./infra/nginx.conf:/etc/nginx/conf.d/default.conf:ro]
+    ports: ['127.0.0.1:8086:80']
+    depends_on: [api]
+  prometheus:
+    ports: ["127.0.0.1:9086:9090"]
+    image: prom/prometheus:v3.3.0
+    volumes: [./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+  grafana:
+    image: grafana/grafana:11.6.0
+    ports: ['127.0.0.1:3086:3000']
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASS}
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/dashboards/overview.json
+    volumes:
+      [./infra/provisioning:/etc/grafana/provisioning:ro, ./infra/dashboards:/etc/dashboards:ro]
+  k6:
+    profiles: [test]
+    image: grafana/k6:latest
+    volumes: [./tests:/tests:ro]
+    command: [run, /tests/load.js]
+volumes:
+  pgdata:
+  queue:

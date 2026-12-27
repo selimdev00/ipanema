@@ -1,0 +1,2 @@
+# Масштабирование
+Выполните `sh ops/init.sh` и `docker compose up -d --build`. По умолчанию работают два API и два обработчика. Команда `docker compose up -d --scale api=4 --scale worker=6` меняет их независимо. Верните 2 и 2 теми же флагами. Nginx обновляет адреса через Docker DNS каждые две секунды, Prometheus заново опрашивает DNS каждые три секунды. Проверяйте /health и http://localhost:9086/targets.
