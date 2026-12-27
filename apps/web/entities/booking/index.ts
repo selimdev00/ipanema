@@ -1,5 +1,5 @@
 import type { Policy as TenantPolicy } from '../../../../packages/domain/policy'
-import type { Hall, Site } from '../hall'
+import type { Hall, Site } from '../hall/@x/booking'
 export type Booking = {
   id: string
   biz: string
@@ -17,3 +17,4 @@ export type Selection = { hall: string; start: number; booking?: Booking; durati
 export type Policy = Omit<TenantPolicy, 'limits'>
 export type Business = Site & { zone: string; currency: string; policy: Policy }
 export type Calendar = { business: Business; halls: Hall[]; sites: Site[]; bookings: Booking[] }
+export { useCalendar } from './calendar'

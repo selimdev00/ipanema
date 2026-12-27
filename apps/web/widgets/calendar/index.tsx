@@ -1,3 +1,4 @@
+import { Auth } from '../../features/auth'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Button, Field, Choice } from '../../shared/ui'
@@ -210,6 +211,7 @@ export function Schedule({
           halls={data.halls}
           close={() => select(undefined)}
           staff={staff}
+          login={<Auth customer />}
         />
       )}
     </>

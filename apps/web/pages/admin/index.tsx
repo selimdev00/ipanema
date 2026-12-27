@@ -1,6 +1,6 @@
 import { PolicyEditor, type SettingsData } from '../../features/policy'
 import { Subscriptions, type Hooks } from '../../features/subscriptions'
-import { useCalendar } from '../../entities/booking/calendar'
+import { useCalendar } from '../../entities/booking'
 import { useState } from 'react'
 import { useApi, save, api, client } from '../../shared/api'
 import { Action, Button, Field, Choice, Menu, Navigation } from '../../shared/ui'

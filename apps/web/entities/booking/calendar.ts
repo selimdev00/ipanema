@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useApi } from '../../shared/api'
-import { today } from '../hall'
+import { today } from '../hall/@x/booking'
 import type { Calendar } from './index'
 
 export function useCalendar(biz: string, customer = false) {

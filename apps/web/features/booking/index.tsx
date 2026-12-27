@@ -4,7 +4,7 @@ import { Action, Choice, Field, Modal } from '../../shared/ui'
 import { unit, money, times, minutes, clock, type Hall } from '../../entities/hall'
 import type { Business, Selection } from '../../entities/booking'
 import { useSession } from '../../entities/session'
-import { Auth } from '../auth'
+import type { ReactNode } from 'react'
 type Quote = { date: string; busy: boolean; quote: { total: number; raw: number } }
 export function BookingEditor({
   biz,
@@ -13,6 +13,7 @@ export function BookingEditor({
   halls,
   day,
   staff,
+  login,
   close,
 }: {
   biz: string
@@ -21,6 +22,7 @@ export function BookingEditor({
   halls: Hall[]
   day: string
   staff: boolean
+  login: ReactNode
   close: () => void
 }) {
   const {
@@ -210,7 +212,7 @@ export function BookingEditor({
             </div>
           )}
           {!me?.phone ? (
-            <Auth customer />
+            login
           ) : (
             <Action
               disabled={!data || !!conflicts?.length}
