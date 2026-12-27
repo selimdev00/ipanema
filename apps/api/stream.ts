@@ -25,15 +25,16 @@ export function streams(app: FastifyInstance, redis: Redis) {
   const sub = redis.duplicate({ enableOfflineQueue: true, commandTimeout: 10000 })
   sub.on('error', () => {})
   const stop = subscribeCalendar(sub)
-  app.addHook('onClose', async () => {
+  app.addHook('preClose', async () => {
     stop()
+    for (const group of viewers.values()) for (const response of group) response.end()
     sub.disconnect()
   })
   sub.on('message', (_, biz) => {
-    for (const r of viewers.get(biz) ?? []) r.write('data: changed\n\n')
+    for (const r of viewers.get(biz) ?? []) if (!r.writableNeedDrain) r.write('data: changed\n\n')
   })
   app.get('/api/v1/live/:biz', async (req, reply) => {
-    const { biz } = z.object({ biz: z.uuid() }).parse(req.params)
+    const { biz } = z.object({ biz: z.uuid().toLowerCase() }).parse(req.params)
     reply.hijack()
     const r = reply.raw
     r.writeHead(200, {
@@ -46,7 +47,10 @@ export function streams(app: FastifyInstance, redis: Redis) {
     const group = viewers.get(biz) ?? new Set()
     group.add(r)
     viewers.set(biz, group)
-    const ping = setInterval(() => r.write(': ping\n\n'), 15000)
+    const ping = setInterval(
+      () => (r.writableNeedDrain ? r.destroy() : r.write(': ping\n\n')),
+      15000,
+    )
     r.on('close', () => {
       clearInterval(ping)
       group.delete(r)
