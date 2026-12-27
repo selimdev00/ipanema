@@ -10,20 +10,41 @@ where e.id=${id} for update of e skip locked`
   if (event) return event
   // The relay can still hold the lock with published=null until its broker confirm.
   // An ordinary MVCC read distinguishes a skipped row from a deleted event.
-  const [existing] = await t`select id from events where id=${id}`
-  return existing ? 'locked' : undefined
+  const [existing] = await t`select published from events where id=${id}`
+  if (!existing) return
+  return existing.published ? 'locked' : 'publishing'
+}
+
+export const queue = 'webhook.v1'
+const delayed = queue + '.locked'
+
+export async function declareQueues(channel: Pick<ConfirmChannel, 'assertQueue'>) {
+  await channel.assertQueue(queue, { durable: true })
+  // Keep the delayed copy until the main queue confirms the return.
+  await channel.assertQueue(delayed, {
+    durable: true,
+    arguments: {
+      'x-queue-type': 'quorum',
+      'x-message-ttl': 5000,
+      'x-overflow': 'reject-publish',
+      'x-dead-letter-strategy': 'at-least-once',
+      'x-dead-letter-exchange': '',
+      'x-dead-letter-routing-key': queue,
+    },
+  })
 }
 
 export async function deferLocked(
   channel: Pick<ConfirmChannel, 'sendToQueue'>,
-  queue: string,
+  state: 'locked' | 'publishing',
   msg: Pick<ConsumeMessage, 'content'>,
 ) {
-  // Avoid spinning on an otherwise empty queue. A nack can put the same job
-  // back at the head. Confirm a persistent copy at the tail before allowing ack.
-  await wait(20)
+  // A concurrent relay commit normally takes milliseconds. Do not penalize
+  // new deliveries with the full delay used for already published events.
+  if (state === 'publishing') await wait(20)
+  const target = state === 'publishing' ? queue : delayed
   await new Promise<void>((resolve, reject) => {
-    channel.sendToQueue(queue, msg.content, { persistent: true }, (error) =>
+    channel.sendToQueue(target, msg.content, { persistent: true }, (error) =>
       error ? reject(error) : resolve(),
     )
   })
