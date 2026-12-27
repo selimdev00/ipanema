@@ -33,8 +33,10 @@ jobs:
           sh ops/init.sh
           bash gitops/reconcile.sh --check
           docker compose build migrate
-          docker compose up -d --no-build proxy worker mock
+          docker compose up -d --no-build cache broker proxy worker mock
           curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8086/health
       - run: npm run e2e
+      - name: Tenant isolation, SSE and webhook delivery
+        run: node tests/tenant.mjs
       - if: always() && hashFiles('.env') != ''
         run: docker compose down -v --remove-orphans
