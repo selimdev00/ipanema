@@ -1,5 +1,5 @@
+import { panelClass, Choice, Field, SaveForm, Toggle } from '../../shared/ui'
 import { useState } from 'react'
-import { Choice, Field, SaveForm, Toggle } from '../../shared/ui'
 import { save } from '../../shared/api'
 import type { Policy } from '../../entities/booking'
 export type SettingsData = {
@@ -37,8 +37,8 @@ export function PolicyEditor({ biz, settings }: { biz: string; settings: Setting
     [currency, C] = useState(settings.currency),
     [interval, I] = useState(String(policy.interval))
   return (
-    <section className="md:col-span-2">
-      <h2>Правила бронирования</h2>
+    <section className={panelClass + ' md:col-span-2'}>
+      <h2 className="mb-3 text-lg font-semibold">Правила бронирования</h2>
       <SaveForm
         title="Сохранить настройки"
         submit={async (form) => {
@@ -63,7 +63,7 @@ export function PolicyEditor({ biz, settings }: { biz: string; settings: Setting
         }}
       >
         <div className="grid gap-3 md:grid-cols-3 items-end">
-          <label>
+          <label className="min-w-0">
             Часовой пояс
             <Choice
               label="Часовой пояс"
@@ -72,7 +72,7 @@ export function PolicyEditor({ biz, settings }: { biz: string; settings: Setting
               onChange={Z}
             />
           </label>
-          <label>
+          <label className="min-w-0">
             Валюта
             <Choice
               label="Валюта"
@@ -81,7 +81,7 @@ export function PolicyEditor({ biz, settings }: { biz: string; settings: Setting
               onChange={C}
             />
           </label>
-          <label>
+          <label className="min-w-0">
             Шаг расписания
             <Choice
               label="Шаг расписания"

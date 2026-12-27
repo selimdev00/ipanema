@@ -122,7 +122,7 @@ export function BookingEditor({
           />
           <Field label="Дата" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           <div className="grid grid-cols-2 gap-3">
-            <label>
+            <label className="min-w-0">
               Начало
               <Choice
                 label="Начало"
@@ -131,7 +131,7 @@ export function BookingEditor({
                 onChange={(s) => setStart(+s)}
               />
             </label>
-            <label>
+            <label className="min-w-0">
               Длительность
               <Choice
                 label="Длительность"

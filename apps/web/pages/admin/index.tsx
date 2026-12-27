@@ -1,9 +1,19 @@
+import {
+  rowClass,
+  toolbarClass,
+  panelClass,
+  Action,
+  Button,
+  Field,
+  Choice,
+  Menu,
+  Navigation,
+} from '../../shared/ui'
 import { PolicyEditor, type SettingsData } from '../../features/policy'
 import { Subscriptions, type Hooks } from '../../features/subscriptions'
 import { useCalendar } from '../../entities/booking'
 import { useState } from 'react'
 import { useApi, save, api, client } from '../../shared/api'
-import { Action, Button, Field, Choice, Menu, Navigation } from '../../shared/ui'
 import { Auth } from '../../features/auth'
 import { HallEditor } from '../../features/hall-editor'
 import { Schedule } from '../../widgets/calendar'
@@ -47,8 +57,10 @@ export function Admin() {
   if (isLoading) return <p>Загрузка…</p>
   if (!me?.phone)
     return (
-      <section className="mx-auto mt-[8vh] max-w-md">
-        <h1>Вход в студию</h1>
+      <section className={panelClass + ' mx-auto mt-[8vh] max-w-md'}>
+        <h1 className="mb-6 mt-5 text-3xl font-semibold tracking-tight leading-[1.13] first-letter:uppercase md:text-4xl md:leading-[1.13]">
+          Вход в студию
+        </h1>
         <p className="mb-6">Демо администратора. Для регистрации введите новый номер.</p>
         <Auth />
       </section>
@@ -70,7 +82,7 @@ export function Admin() {
       </Action>
     </div>
   )
-  if (!biz) return <section>{create}</section>
+  if (!biz) return <section className={panelClass}>{create}</section>
   const link = '/b/' + biz
   return (
     <>
@@ -95,7 +107,7 @@ export function Admin() {
       </div>
       <Navigation items={items} value={tab} select={T} />
       {detailsError && <p role="alert">{detailsError.message}</p>}
-      <h1>
+      <h1 className="mb-6 mt-5 text-3xl font-semibold tracking-tight leading-[1.13] first-letter:uppercase md:text-4xl md:leading-[1.13]">
         {tab === 'day'
           ? new Date(date).toLocaleDateString('ru-RU', {
               weekday: 'long',
@@ -117,12 +129,16 @@ export function Admin() {
       )}
       {data && tab === 'rooms' && (
         <>
-          <Button className="primary mb-4" onClick={() => E(null)}>
+          <Button variant="primary" className="mb-4" onClick={() => E(null)}>
             + Добавить зал
           </Button>
-          <section>
+          <section className={panelClass}>
             {data.halls.map((h) => (
-              <button key={h.id} className="row w-full hover:bg-stone-50" onClick={() => E(h)}>
+              <button
+                key={h.id}
+                className={rowClass + ' w-full hover:bg-stone-50'}
+                onClick={() => E(h)}
+              >
                 <strong>{h.name}</strong>
                 {flags?.locations && <span>{data.sites.find((s) => s.id === h.site)?.name}</span>}
                 <span>
@@ -177,8 +193,8 @@ function Settings({ biz, data, details }: Props) {
         settings={details.settings}
       />
       {data.business.policy.flags.locations && (
-        <section>
-          <h2>Филиалы</h2>
+        <section className={panelClass}>
+          <h2 className="mb-3 text-lg font-semibold">Филиалы</h2>
           {data.sites.map((s) => (
             <p key={s.id}>{s.name}</p>
           ))}
@@ -196,8 +212,8 @@ function Settings({ biz, data, details }: Props) {
         </section>
       )}
       {data.business.policy.flags.discounts && (
-        <section>
-          <h2>Промокоды</h2>
+        <section className={panelClass}>
+          <h2 className="mb-3 text-lg font-semibold">Промокоды</h2>
           {details.promos.map((p) => (
             <p key={p.code}>
               {p.code} · {p.discount.value}
@@ -262,8 +278,8 @@ function Report({ biz, data, details }: Props) {
     ) ?? []
   const total = (k: 'used' | 'available' | 'revenue') => rows.reduce((n, r) => n + Number(r[k]), 0)
   return (
-    <section>
-      <div className="toolbar">
+    <section className={panelClass}>
+      <div className={toolbarClass}>
         <Field label="С" type="date" value={from} onChange={(e) => F(e.target.value)} />
         <Field label="По" type="date" value={to} onChange={(e) => T(e.target.value)} />
         {data.business.policy.flags.locations && (
@@ -296,7 +312,7 @@ function Report({ biz, data, details }: Props) {
         <p role="alert">{error.message}</p>
       ) : (
         <>
-          <h2>
+          <h2 className="mb-3 text-lg font-semibold">
             Выручка {money(total('revenue'), data.business.currency)} · Загрузка{' '}
             {total('available')
               ? Math.round((total('used') * 100) / total('available')) + '%'
@@ -307,7 +323,7 @@ function Report({ biz, data, details }: Props) {
       )}
       {data.business.policy.flags.payments &&
         details.refunds.map((b) => (
-          <div className="row" key={b.id}>
+          <div className={rowClass} key={b.id}>
             Возврат · {b.phone} · {money(b.quote.total, data.business.currency)}
             <Action run={() => save('change', { biz, id: b.id, action: 'refunded' })}>
               Отметить возврат
@@ -315,7 +331,7 @@ function Report({ biz, data, details }: Props) {
           </div>
         ))}
       {rows.map((r) => (
-        <div className="row" key={r.id}>
+        <div className={rowClass} key={r.id}>
           <b>{r.name}</b>
           <span>{money(+r.revenue, data.business.currency)}</span>
           <meter min={0} max={+r.available || 1} value={+r.used} />

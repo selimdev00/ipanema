@@ -1,5 +1,15 @@
+import {
+  rowClass,
+  panelClass,
+  Action,
+  Button,
+  Choice,
+  Field,
+  Modal,
+  SaveForm,
+  Toggle,
+} from '../../shared/ui'
 import { useState } from 'react'
-import { Action, Button, Choice, Field, Modal, SaveForm, Toggle } from '../../shared/ui'
 import { save } from '../../shared/api'
 type Subscription = {
   id: string
@@ -77,7 +87,7 @@ function Editor({
           maxLength={64}
           defaultValue={initial?.name}
         />
-        <label>
+        <label className="min-w-0">
           Получатель
           <Choice
             label="Получатель"
@@ -137,10 +147,10 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
   const [edit, E] = useState<Subscription | null>()
   return (
     <div className="grid gap-5">
-      <section>
+      <section className={panelClass}>
         <div className="flex flex-wrap justify-between items-start gap-3">
           <div>
-            <h2>Вебхуки</h2>
+            <h2 className="mb-3 text-lg font-semibold">Вебхуки</h2>
             <p>{settings.enabled ? 'Доставка включена' : 'Доставка отключена для всех подписок'}</p>
           </div>
           <Action
@@ -155,11 +165,11 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
           <code className="break-all">Bearer {settings.secret}</code>
         </details>
       </section>
-      <section>
+      <section className={panelClass}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2>Подписки</h2>
+          <h2 className="mb-3 text-lg font-semibold">Подписки</h2>
           {targets.length ? (
-            <Button className="primary" onClick={() => E(null)}>
+            <Button variant="primary" onClick={() => E(null)}>
               Добавить подписку
             </Button>
           ) : (
@@ -167,7 +177,7 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
           )}
         </div>
         {subscriptions.map((s) => (
-          <div key={s.id} className="row">
+          <div key={s.id} className={rowClass}>
             <div className="min-w-0 wrap-anywhere">
               <strong>{s.name}</strong> · {s.target} · {s.enabled ? 'Активна' : 'Отключена'}
               <p>{s.types.join(', ')}</p>
@@ -176,7 +186,7 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
                 <code>{s.secret}</code>
               </details>
             </div>
-            <Button className="soft" onClick={() => E(s)}>
+            <Button variant="soft" onClick={() => E(s)}>
               Изменить
             </Button>
           </div>
@@ -190,12 +200,12 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
           />
         )}
       </section>
-      <section>
-        <h2>История доставки</h2>
+      <section className={panelClass}>
+        <h2 className="mb-3 text-lg font-semibold">История доставки</h2>
         {events.length > 0 && <p className="text-stone-600">Часовой пояс · {settings.zone}</p>}
         {!events.length && <p>Создайте бронь, чтобы увидеть исходящее событие.</p>}
         {events.map((e) => (
-          <div key={e.id} className="row">
+          <div key={e.id} className={rowClass}>
             <div className="min-w-0 wrap-anywhere">
               <strong>{e.body.type}</strong> · {e.body.id.slice(0, 8)} ·{' '}
               {subscriptions.find((s) => s.id === e.subscription)?.name ?? e.subscription}

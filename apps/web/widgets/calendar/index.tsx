@@ -1,11 +1,15 @@
+import { toolbarClass, Button, Field, Choice } from '../../shared/ui'
 import { Auth } from '../../features/auth'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { Button, Field, Choice } from '../../shared/ui'
 import { localTime, minutes, money, plus, times } from '../../entities/hall'
 import type { Calendar, Selection } from '../../entities/booking'
 import { BookingEditor } from '../../features/booking'
 import { price } from '../../../../packages/domain/pricing'
+const track = 'flex w-max min-w-full items-stretch border-b border-[#e7ebe5] [&>*]:flex-none'
+const hallLabel =
+  'sticky left-0 z-2 w-[122px] px-3.5 py-2 shadow-[1px_0_#dce1dc] max-[601px]:w-[82px] max-[601px]:px-2'
+const booking = 'my-1 rounded-lg font-[650] hover:brightness-94 '
 export function Schedule({
   biz,
   data,
@@ -46,7 +50,7 @@ export function Schedule({
   const slotsForDay = times(start, end - 1, step)
   return (
     <>
-      <div className="toolbar">
+      <div className={toolbarClass}>
         <div className="flex items-center gap-1">
           <Button aria-label="Назад" onClick={() => pick(plus(date, -1))}>
             <ChevronLeft size={17} />
@@ -61,7 +65,7 @@ export function Schedule({
           <Button aria-label="Вперёд" onClick={() => pick(plus(date, 1))}>
             <ChevronRight size={17} />
           </Button>
-          <Button className="soft" onClick={() => pick(today)}>
+          <Button variant="soft" onClick={() => pick(today)}>
             Сегодня
           </Button>
         </div>
@@ -86,7 +90,8 @@ export function Schedule({
         )}
         {staff && halls.length > 0 && (
           <Button
-            className="primary md:ml-auto"
+            variant="primary"
+            className="md:ml-auto"
             onClick={() =>
               select({
                 hall: halls[0].id,
@@ -115,12 +120,23 @@ export function Schedule({
         </div>
       )}
       {!halls.length && <p>Залов пока нет. Добавьте первый зал в разделе «Залы и тарифы».</p>}
-      <div className={staff ? 'timeline' : 'grid gap-4 md:grid-cols-2'}>
+      <div
+        className={
+          staff
+            ? 'max-h-[68vh] overflow-auto rounded-[14px] border border-[#dce1dc] bg-white [scrollbar-color:#97b1a6_#edf2eb] max-[601px]:max-h-[59vh]'
+            : 'grid gap-4 md:grid-cols-2'
+        }
+      >
         {staff && (
-          <div className="track head">
-            <b>Залы · {halls.length}</b>
+          <div
+            data-testid="calendar-track"
+            className={track + ' sticky top-0 z-4 bg-[#edf1eb] text-xs'}
+          >
+            <b className={hallLabel + ' bg-[#edf1eb]'}>Залы · {halls.length}</b>
             {slotsForDay.map(([m, t], i) => (
-              <span key={m}>{step === 60 || i % 2 === 0 ? t : ''}</span>
+              <span className="w-[42px] px-[3px] py-2" key={m}>
+                {step === 60 || i % 2 === 0 ? t : ''}
+              </span>
             ))}
           </div>
         )}
@@ -129,9 +145,13 @@ export function Schedule({
             bookings = reservations.filter((r) => r.booking.hall === h.id),
             open = c.days.includes(new Date(date).getUTCDay())
           const room = (
-            <b>
+            <b className={staff ? hallLabel + ' bg-white [&_small]:text-[#5d706b]' : undefined}>
               {h.name}
-              {flags.locations && <small>{data.sites.find((s) => s.id === h.site)?.name}</small>}
+              {flags.locations && (
+                <small className="block text-[11px] font-[450]">
+                  {data.sites.find((s) => s.id === h.site)?.name}
+                </small>
+              )}
             </b>
           )
           const slots = slotsForDay.map(([m, t]) => {
@@ -149,12 +169,15 @@ export function Schedule({
                 return null
               return (
                 <Button
-                  className="soft flex-col !gap-0"
+                  variant="soft"
+                  className="flex-col !gap-0"
                   key={m}
                   onClick={() => select({ hall: h.id, start: n, duration })}
                 >
                   {t}
-                  <small>{money(price(c, date, n, duration).total, currency)}</small>
+                  <small className="block text-[11px] font-[450]">
+                    {money(price(c, date, n, duration).total, currency)}
+                  </small>
                 </Button>
               )
             }
@@ -166,29 +189,41 @@ export function Schedule({
                 title={h.name + ' · ' + t + (b ? ' · ' + b.phone : '')}
                 aria-label={h.name + ' ' + t + (b ? ' занято' : '')}
                 disabled={!b && (closed || past)}
+                data-testid={b ? 'reservation' : undefined}
+                data-slots={width}
                 className={
-                  b
-                    ? 'reservation ' + (flags.payments ? b.payment : '')
+                  'min-w-[42px] text-xs ' +
+                  (!b ? 'w-[42px] border-r border-[#edf0ec] odd:border-r-[#dbe4dd] ' : '') +
+                  (b
+                    ? booking +
+                      (flags.payments && b.payment === 'paid'
+                        ? 'bg-[#c9ebda] text-[#105347] shadow-[inset_3px_0_#278866]'
+                        : 'bg-[#ffe4cd] text-[#843c1a] shadow-[inset_3px_0_#dd804b]')
                     : closed
-                      ? 'closed'
+                      ? 'bg-[repeating-linear-gradient(130deg,#f6f6f6,#f6f6f6_4px,#ebeeea_4px,#ebeeea_6px)]'
                       : past
-                        ? 'past'
-                        : 'free'
+                        ? 'bg-[#f7f8f6]'
+                        : "hover:bg-[#eff6c6] focus-visible:bg-[#eff6c6] hover:after:content-['+'] hover:after:text-xl")
                 }
-                style={{ width: width * 42 }}
                 onClick={() => select({ hall: h.id, start: n, booking: b })}
               >
                 {b && (
                   <>
+                    {/* One fixed-width column per interval keeps the timeline aligned at any duration. */}
+                    <span aria-hidden="true" className="grid grid-flow-col auto-cols-[42px]">
+                      {Array.from({ length: width }, (_, index) => (
+                        <span key={index} />
+                      ))}
+                    </span>
                     {t}
-                    <small>{b.phone.slice(-4)}</small>
+                    <small className="block text-[11px] font-[450]">{b.phone.slice(-4)}</small>
                   </>
                 )}
               </button>
             )
           })
           return staff ? (
-            <div key={h.id} className="track">
+            <div key={h.id} data-testid="calendar-track" className={track}>
               {room}
               {slots}
             </div>

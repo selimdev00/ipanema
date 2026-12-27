@@ -9,7 +9,8 @@ function Week({ value, set }: { value: number[]; set: (v: number[]) => void }) {
     <div className="flex gap-1">
       {week.map((d) => (
         <Button
-          className={'flex-1 !px-1 ' + (value.includes(d) ? 'primary' : 'soft')}
+          className="flex-1 px-1!"
+          variant={value.includes(d) ? 'primary' : 'soft'}
           aria-pressed={value.includes(d)}
           key={d}
           onClick={() => set(value.includes(d) ? value.filter((x) => x !== d) : [...value, d])}
@@ -110,7 +111,7 @@ export function HallEditor({
         )
       })}
       <Button
-        className="soft"
+        variant="soft"
         onClick={() =>
           C({ ...c, rules: [...c.rules, { days: week, from: 1080, to: 1320, min: 0, rate: 1500 }] })
         }

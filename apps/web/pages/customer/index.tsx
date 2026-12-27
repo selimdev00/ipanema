@@ -1,10 +1,10 @@
+import { rowClass, panelClass, Action, Navigation, Button } from '../../shared/ui'
 import { useState } from 'react'
 import { useApi, save } from '../../shared/api'
 import { useSession } from '../../entities/session'
 import { money, localTime } from '../../entities/hall'
 import { useCalendar } from '../../entities/booking'
 import type { Booking } from '../../entities/booking'
-import { Action, Navigation, Button } from '../../shared/ui'
 import { Auth } from '../../features/auth'
 import { Schedule } from '../../widgets/calendar'
 export function Customer({ biz }: { biz: string }) {
@@ -24,7 +24,9 @@ export function Customer({ biz }: { biz: string }) {
   >('mine', { offset }, !!me?.phone && tab === 'mine')
   return (
     <>
-      <h1>{data?.business.name}</h1>
+      <h1 className="mb-6 mt-5 text-3xl font-semibold tracking-tight leading-[1.13] first-letter:uppercase md:text-4xl md:leading-[1.13]">
+        {data?.business.name}
+      </h1>
       <Navigation
         value={tab}
         select={T}
@@ -52,15 +54,15 @@ export function Customer({ biz }: { biz: string }) {
         )}
         {tab === 'mine' &&
           (!me?.phone ? (
-            <section>
+            <section className={panelClass}>
               <Auth customer />
             </section>
           ) : (
-            <section>
+            <section className={panelClass}>
               {mine.error?.message}
               {mine.data?.length === 0 && 'Броней нет'}
               {mine.data?.map((b) => (
-                <div key={b.id} className="row">
+                <div key={b.id} data-testid="customer-booking" className={rowClass}>
                   <strong>
                     {b.company} ·{' '}
                     {b.site &&
