@@ -1,0 +1,1367 @@
+openapi: 3.1.0
+info:
+  title: Ipanema
+  version: 1.0.0
+  description: >-
+    Локальный прототип. Для входа используйте вымышленный номер и код 0000. Суммы в ответах указаны в сотых
+    долях валюты.
+servers:
+  - url: http://127.0.0.1:8086
+tags:
+  - name: Сессия
+  - name: Календарь
+  - name: Брони
+  - name: Управление
+  - name: Интеграции
+  - name: Диагностика
+paths:
+  /api/v1/login:
+    post:
+      tags:
+        - Сессия
+      operationId: login
+      summary: Войти и получить cookie sid
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/me:
+    post:
+      tags:
+        - Сессия
+      operationId: me
+      summary: Узнать номер и доступные компании
+      security:
+        - {}
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/logout:
+    post:
+      tags:
+        - Сессия
+      operationId: logout
+      summary: Завершить сессию
+      security:
+        - {}
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/calendar:
+    post:
+      tags:
+        - Календарь
+      operationId: calendar
+      summary: Получить расписание на день
+      security:
+        - {}
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalendarInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/preview:
+    post:
+      tags:
+        - Календарь
+      operationId: preview
+      summary: Рассчитать цену и проверить конфликты без резервирования
+      security:
+        - {}
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreviewResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/mine:
+    post:
+      tags:
+        - Брони
+      operationId: mine
+      summary: Получить до 50 своих броней во всех компаниях
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MineInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MineResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/book:
+    post:
+      tags:
+        - Брони
+      operationId: book
+      summary: Создать бронь или перенести её по id
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/change:
+    post:
+      tags:
+        - Брони
+      operationId: change
+      summary: Изменить статус, оплату или отменить бронь
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/create:
+    post:
+      tags:
+        - Управление
+      operationId: create
+      summary: Создать компанию
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/details:
+    post:
+      tags:
+        - Управление
+      operationId: details
+      summary: Получить настройки и историю компании
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetailsInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailsResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/admin:
+    post:
+      tags:
+        - Управление
+      operationId: admin
+      summary: Настроить зал, филиал, промокод или доставку
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/policy:
+    post:
+      tags:
+        - Управление
+      operationId: policy
+      summary: Обновить правила компании
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/report:
+    post:
+      tags:
+        - Управление
+      operationId: report
+      summary: Получить выручку и загрузку по залам
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/subscription:
+    post:
+      tags:
+        - Интеграции
+      operationId: subscription
+      summary: Добавить или изменить подписку
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/incoming:
+    post:
+      tags:
+        - Интеграции
+      operationId: incoming
+      summary: Обработать событие CRM
+      security:
+        - partner: []
+      parameters:
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IncomingInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncomingResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/live/{biz}:
+    get:
+      tags:
+        - Календарь
+      operationId: live
+      summary: Получать SSE-сигналы об изменении календаря
+      parameters:
+        - name: biz
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: После changed повторите calendar
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /health:
+    get:
+      tags:
+        - Диагностика
+      operationId: health
+      summary: Проверить API и соединение с БД
+      responses:
+        '200':
+          description: Имя экземпляра
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  instance:
+                    type: string
+                required:
+                  - instance
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: sid
+    partner:
+      type: http
+      scheme: bearer
+  parameters:
+    Key:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: Для повторной попытки передайте исходное тело с тем же ключом.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+  responses:
+    Error:
+      description: >-
+        400 — данные, 401 — авторизация, 403 — права или функция, 404 — объект, 409 — конфликт, 429 — лимит,
+        500 — ошибка сервиса.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+            required:
+              - error
+  schemas:
+    LoginInput:
+      type: object
+      properties:
+        phone:
+          $ref: '#/components/schemas/Phone'
+        code:
+          type: string
+          const: '0000'
+      required:
+        - phone
+        - code
+      example:
+        phone: '+79990000002'
+        code: '0000'
+    LoginResult:
+      $ref: '#/components/schemas/Ok'
+    MeInput:
+      $ref: '#/components/schemas/Empty'
+    MeResult:
+      type: object
+      properties:
+        phone:
+          $ref: '#/components/schemas/Phone'
+        businesses:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                $ref: '#/components/schemas/UUID'
+              name:
+                type: string
+                minLength: 1
+                maxLength: 80
+            required:
+              - id
+              - name
+      required:
+        - businesses
+    LogoutInput:
+      $ref: '#/components/schemas/Empty'
+    LogoutResult:
+      $ref: '#/components/schemas/Ok'
+    CalendarInput:
+      type: object
+      properties:
+        biz:
+          $ref: '#/components/schemas/UUID'
+        date:
+          type: string
+          format: date
+        public:
+          type: boolean
+      required:
+        - biz
+        - date
+      example:
+        biz: 11111111-1111-4111-8111-111111111111
+        date: '2029-01-08'
+        public: true
+    CalendarResult:
+      type: object
+      properties:
+        business:
+          type: object
+          properties:
+            id:
+              $ref: '#/components/schemas/UUID'
+            name:
+              type: string
+              minLength: 1
+              maxLength: 80
+            zone:
+              type: string
+            currency:
+              type: string
+            policy:
+              type: object
+              properties:
+                interval:
+                  anyOf:
+                    - type: number
+                      const: 30
+                    - type: number
+                      const: 60
+                repeatWeeks:
+                  type: integer
+                  minimum: 1
+                  maximum: 4
+                maxCount:
+                  type: integer
+                  minimum: 1
+                  maximum: 52
+                cancelHours:
+                  type: integer
+                  minimum: 0
+                  maximum: 168
+                flags:
+                  type: object
+                  properties:
+                    series:
+                      type: boolean
+                    discounts:
+                      type: boolean
+                    analytics:
+                      type: boolean
+                    payments:
+                      type: boolean
+                    locations:
+                      type: boolean
+                    hooks:
+                      type: boolean
+                  required:
+                    - series
+                    - discounts
+                    - analytics
+                    - payments
+                    - locations
+                    - hooks
+              required:
+                - interval
+                - repeatWeeks
+                - maxCount
+                - cancelHours
+                - flags
+          required:
+            - id
+            - name
+            - zone
+            - currency
+            - policy
+        sites:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                $ref: '#/components/schemas/UUID'
+              name:
+                type: string
+                minLength: 1
+                maxLength: 80
+              biz:
+                $ref: '#/components/schemas/UUID'
+            required:
+              - id
+              - name
+              - biz
+        halls:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                $ref: '#/components/schemas/UUID'
+              name:
+                type: string
+                minLength: 1
+                maxLength: 80
+              biz:
+                $ref: '#/components/schemas/UUID'
+              site:
+                $ref: '#/components/schemas/UUID'
+              config:
+                $ref: '#/components/schemas/HallConfig'
+            required:
+              - id
+              - name
+              - biz
+              - site
+              - config
+        bookings:
+          type: array
+          items:
+            type: object
+            properties:
+              hall:
+                $ref: '#/components/schemas/UUID'
+              starts:
+                type: string
+                format: date-time
+              ends:
+                type: string
+                format: date-time
+              id:
+                $ref: '#/components/schemas/UUID'
+              phone:
+                $ref: '#/components/schemas/Phone'
+              status:
+                type: string
+              payment:
+                type: string
+            required:
+              - hall
+              - starts
+              - ends
+      required:
+        - business
+        - sites
+        - halls
+        - bookings
+    PreviewInput:
+      type: object
+      properties:
+        hall:
+          $ref: '#/components/schemas/UUID'
+        date:
+          type: string
+          format: date
+        start:
+          type: integer
+          minimum: 0
+          maximum: 1440
+          multipleOf: 30
+        duration:
+          type: integer
+          minimum: 30
+          maximum: 1440
+          multipleOf: 30
+        count:
+          default: 1
+          type: integer
+          minimum: 1
+          maximum: 52
+        promo:
+          type: string
+          maxLength: 40
+        discount:
+          $ref: '#/components/schemas/Discount'
+        phone:
+          $ref: '#/components/schemas/Phone'
+        id:
+          $ref: '#/components/schemas/UUID'
+        biz:
+          $ref: '#/components/schemas/UUID'
+      required:
+        - hall
+        - date
+        - start
+        - duration
+        - biz
+    PreviewResult:
+      type: array
+      items:
+        type: object
+        properties:
+          date:
+            type: string
+            format: date
+          a:
+            type: string
+            format: date-time
+          b:
+            type: string
+            format: date-time
+          busy:
+            type: boolean
+          quote:
+            type: object
+            properties:
+              total:
+                type: number
+              raw:
+                type: number
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    start:
+                      type: number
+                    rate:
+                      type: number
+                  required:
+                    - start
+                    - rate
+            required:
+              - total
+              - raw
+              - items
+        required:
+          - date
+          - a
+          - b
+          - busy
+          - quote
+    MineInput:
+      type: object
+      properties:
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+    MineResult:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            $ref: '#/components/schemas/UUID'
+          biz:
+            $ref: '#/components/schemas/UUID'
+          hall:
+            $ref: '#/components/schemas/UUID'
+          starts:
+            type: string
+            format: date-time
+          ends:
+            type: string
+            format: date-time
+          status:
+            type: string
+          payment:
+            type: string
+          phone:
+            $ref: '#/components/schemas/Phone'
+          quote:
+            type: object
+            properties:
+              total:
+                type: number
+            required:
+              - total
+          name:
+            type: string
+            minLength: 1
+            maxLength: 80
+          company:
+            type: string
+            minLength: 1
+            maxLength: 80
+          zone:
+            type: string
+          currency:
+            type: string
+          cancelHours:
+            type: number
+          site:
+            type: string
+        required:
+          - id
+          - biz
+          - hall
+          - starts
+          - ends
+          - status
+          - payment
+          - phone
+          - quote
+          - name
+          - company
+          - zone
+          - currency
+          - cancelHours
+          - site
+    BookInput:
+      allOf:
+        - $ref: '#/components/schemas/PreviewInput'
+        - type: object
+          properties:
+            prices:
+              minItems: 1
+              maxItems: 52
+              type: array
+              items:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+          required:
+            - prices
+    BookResult:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/UUID'
+      required:
+        - ids
+    ChangeInput:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        action:
+          type: string
+          enum:
+            - cancel
+            - remaining
+            - paid
+            - refunded
+            - arrived
+            - confirmed
+        biz:
+          $ref: '#/components/schemas/UUID'
+      required:
+        - id
+        - action
+        - biz
+    ChangeResult:
+      $ref: '#/components/schemas/Ok'
+    CreateInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+      required:
+        - name
+    CreateResult:
+      $ref: '#/components/schemas/Created'
+    DetailsInput:
+      $ref: '#/components/schemas/Company'
+    DetailsResult:
+      type: object
+      properties:
+        settings:
+          type: object
+          properties:
+            zone:
+              type: string
+              enum:
+                - Europe/Moscow
+                - Asia/Ashgabat
+                - UTC
+                - Asia/Dubai
+                - Asia/Tashkent
+            currency:
+              type: string
+              enum:
+                - RUB
+                - USD
+                - EUR
+                - TMT
+            policy:
+              $ref: '#/components/schemas/Rules'
+            enabled:
+              type: boolean
+            secret:
+              type: string
+          required:
+            - zone
+            - currency
+            - policy
+            - enabled
+            - secret
+        targets:
+          type: array
+          items:
+            type: string
+        subscriptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Empty'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Empty'
+        promos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Empty'
+        refunds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
+      required:
+        - settings
+        - targets
+        - subscriptions
+        - events
+        - promos
+        - refunds
+    AdminInput:
+      oneOf:
+        - type: object
+          properties:
+            action:
+              type: string
+              const: site
+            name:
+              type: string
+              minLength: 1
+              maxLength: 80
+            biz:
+              $ref: '#/components/schemas/UUID'
+          required:
+            - action
+            - name
+            - biz
+        - type: object
+          properties:
+            action:
+              type: string
+              const: hall
+            id:
+              $ref: '#/components/schemas/UUID'
+            name:
+              type: string
+              minLength: 1
+              maxLength: 80
+            site:
+              $ref: '#/components/schemas/UUID'
+            config:
+              $ref: '#/components/schemas/HallConfig'
+            biz:
+              $ref: '#/components/schemas/UUID'
+          required:
+            - action
+            - name
+            - site
+            - config
+            - biz
+        - type: object
+          properties:
+            action:
+              type: string
+              const: promo
+            code:
+              type: string
+              minLength: 1
+              maxLength: 40
+            discount:
+              $ref: '#/components/schemas/Discount'
+            until:
+              type: string
+              format: date
+            biz:
+              $ref: '#/components/schemas/UUID'
+          required:
+            - action
+            - code
+            - discount
+            - until
+            - biz
+        - type: object
+          properties:
+            action:
+              type: string
+              const: hooks
+            enabled:
+              type: boolean
+            biz:
+              $ref: '#/components/schemas/UUID'
+          required:
+            - action
+            - enabled
+            - biz
+        - type: object
+          properties:
+            action:
+              type: string
+              const: retry
+            id:
+              $ref: '#/components/schemas/UUID'
+            biz:
+              $ref: '#/components/schemas/UUID'
+          required:
+            - action
+            - id
+            - biz
+    AdminResult:
+      $ref: '#/components/schemas/Ok'
+    PolicyInput:
+      type: object
+      properties:
+        zone:
+          type: string
+          enum:
+            - Europe/Moscow
+            - Asia/Ashgabat
+            - UTC
+            - Asia/Dubai
+            - Asia/Tashkent
+        currency:
+          type: string
+          enum:
+            - RUB
+            - USD
+            - EUR
+            - TMT
+        policy:
+          $ref: '#/components/schemas/Rules'
+        biz:
+          $ref: '#/components/schemas/UUID'
+      required:
+        - zone
+        - currency
+        - policy
+        - biz
+    PolicyResult:
+      $ref: '#/components/schemas/Ok'
+    ReportInput:
+      type: object
+      properties:
+        biz:
+          $ref: '#/components/schemas/UUID'
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+      required:
+        - biz
+        - from
+        - to
+    ReportResult:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            $ref: '#/components/schemas/UUID'
+          name:
+            type: string
+            minLength: 1
+            maxLength: 80
+          site:
+            $ref: '#/components/schemas/UUID'
+          revenue:
+            type: string
+          used:
+            type: string
+          available:
+            type: string
+        required:
+          - id
+          - name
+          - site
+          - revenue
+          - used
+          - available
+    SubscriptionInput:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        enabled:
+          type: boolean
+        target:
+          type: string
+          enum:
+            - mock
+            - mock-retry
+            - mock-offline
+        types:
+          minItems: 1
+          maxItems: 3
+          type: array
+          items:
+            type: string
+            enum:
+              - booking.created
+              - booking.updated
+              - booking.cancelled
+        timeout:
+          type: integer
+          minimum: 100
+          maximum: 5000
+        attempts:
+          type: integer
+          minimum: 1
+          maximum: 8
+        backoff:
+          type: integer
+          minimum: 1
+          maximum: 60
+        biz:
+          $ref: '#/components/schemas/UUID'
+      required:
+        - name
+        - enabled
+        - target
+        - types
+        - timeout
+        - attempts
+        - backoff
+        - biz
+    SubscriptionResult:
+      $ref: '#/components/schemas/Created'
+    IncomingInput:
+      type: object
+      properties:
+        biz:
+          $ref: '#/components/schemas/UUID'
+        id:
+          $ref: '#/components/schemas/UUID'
+        action:
+          type: string
+          enum:
+            - confirmed
+            - arrived
+            - cancel
+      required:
+        - biz
+        - id
+        - action
+    IncomingResult:
+      $ref: '#/components/schemas/Ok'
+    UUID:
+      type: string
+      format: uuid
+    Phone:
+      type: string
+      pattern: ^\+\d{10,15}$
+    HallConfig:
+      type: object
+      properties:
+        days:
+          minItems: 1
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+        open:
+          type: integer
+          minimum: 0
+          maximum: 1440
+          multipleOf: 30
+        close:
+          type: integer
+          minimum: 0
+          maximum: 1440
+          multipleOf: 30
+        base:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        rules:
+          maxItems: 32
+          type: array
+          items:
+            type: object
+            properties:
+              days:
+                minItems: 1
+                type: array
+                items:
+                  type: integer
+                  minimum: 0
+                  maximum: 6
+              from:
+                type: integer
+                minimum: 0
+                maximum: 1440
+                multipleOf: 30
+              to:
+                type: integer
+                minimum: 0
+                maximum: 1440
+                multipleOf: 30
+              min:
+                type: integer
+                minimum: 0
+                maximum: 1440
+                multipleOf: 30
+              rate:
+                type: integer
+                minimum: 1
+                maximum: 100000
+            required:
+              - days
+              - from
+              - to
+              - min
+              - rate
+      required:
+        - days
+        - open
+        - close
+        - base
+        - rules
+    Booking:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        biz:
+          $ref: '#/components/schemas/UUID'
+        hall:
+          $ref: '#/components/schemas/UUID'
+        starts:
+          type: string
+          format: date-time
+        ends:
+          type: string
+          format: date-time
+        status:
+          type: string
+        payment:
+          type: string
+        phone:
+          $ref: '#/components/schemas/Phone'
+        quote:
+          type: object
+          properties:
+            total:
+              type: number
+          required:
+            - total
+      required:
+        - id
+        - biz
+        - hall
+        - starts
+        - ends
+        - status
+        - payment
+        - phone
+        - quote
+    Rules:
+      type: object
+      properties:
+        interval:
+          anyOf:
+            - type: number
+              const: 30
+            - type: number
+              const: 60
+        repeatWeeks:
+          type: integer
+          minimum: 1
+          maximum: 4
+        maxCount:
+          type: integer
+          minimum: 1
+          maximum: 52
+        cancelHours:
+          type: integer
+          minimum: 0
+          maximum: 168
+        flags:
+          type: object
+          properties:
+            series:
+              type: boolean
+            discounts:
+              type: boolean
+            analytics:
+              type: boolean
+            payments:
+              type: boolean
+            locations:
+              type: boolean
+            hooks:
+              type: boolean
+          required:
+            - series
+            - discounts
+            - analytics
+            - payments
+            - locations
+            - hooks
+        limits:
+          type: object
+          propertyNames:
+            type: string
+            pattern: ^[a-z]{2,25}$
+          additionalProperties:
+            type: integer
+            minimum: 1
+            maximum: 10000
+      required:
+        - interval
+        - repeatWeeks
+        - maxCount
+        - cancelHours
+        - flags
+        - limits
+    Ok:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          const: true
+      required:
+        - ok
+    Created:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+      required:
+        - id
+    Empty:
+      type: object
+      properties: {}
+    Company:
+      type: object
+      properties:
+        biz:
+          $ref: '#/components/schemas/UUID'
+      required:
+        - biz
+    Discount:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - percent
+            - fixed
+        value:
+          type: integer
+          minimum: 1
+          maximum: 100000
+      required:
+        - kind
+        - value
