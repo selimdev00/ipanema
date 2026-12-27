@@ -19,28 +19,15 @@ export IPANEMA_IMAGE
 compose=(docker compose -f compose.yaml -f gitops/compose.yaml)
 "${compose[@]}" config -q
 if [[ ${1:-} == --check ]]; then exit 0; fi
-expected=$("${compose[@]}" config --format json | jq -er '.services.api.deploy.replicas | select(. > 0)')
+replicas=$("${compose[@]}" config --format json | jq -er '
+  [.services.api.deploy.replicas, .services.worker.deploy.replicas]
+  | select(all(.[]; type == "number" and . > 0 and . == floor))
+  | @tsv')
+read -r expected_api expected_workers <<< "$replicas"
 "${compose[@]}" up -d --no-build cache broker
 # Feed the probe over stdin so it also works with images predating this script.
 "${compose[@]}" run --rm --no-deps -T worker node --input-type=module < gitops/wait-for-services.mjs
 "${compose[@]}" up -d --no-build --remove-orphans --wait --wait-timeout 120
-
-# checkQueue can succeed just before consume registers the subscription.
-workers=$("${compose[@]}" ps --all -q worker | awk 'NF { n++ } END { print n+0 }')
-if (( workers == 0 )); then
-  echo 'No worker containers found' >&2
-  exit 1
-fi
-for attempt in {1..10}; do
-  if consumers=$("${compose[@]}" exec -T broker rabbitmqctl -q --timeout 5 list_queues name consumers |
-    awk '$1 == "webhook.v1" { print $2 }') && [[ $consumers == "$workers" ]]; then
-    echo "$workers workers subscribed to webhook.v1"
-    break
-  fi
-  echo "Attempt $attempt: expected $workers consumers on webhook.v1, got ${consumers:-unknown}" >&2
-  if (( attempt == 10 )); then exit 1; fi
-  sleep 2
-done
 
 # A single successful response can hide a missing upstream behind nginx retries.
 ids=$("${compose[@]}" ps -q api)
@@ -48,8 +35,8 @@ api=()
 while read -r id; do
   [[ -n $id ]] && api+=("$id")
 done <<< "$ids"
-if (( ${#api[@]} != expected )); then
-  echo "Expected $expected running API replicas, found ${#api[@]}" >&2
+if (( ${#api[@]} != expected_api )); then
+  echo "Expected $expected_api running API replicas, found ${#api[@]}" >&2
   exit 1
 fi
 for id in "${api[@]}"; do
@@ -65,4 +52,24 @@ for id in "${api[@]}"; do
     fi
     sleep 1
   done
+done
+
+# Check the desired count independently of the broker's consumer count.
+workers=$("${compose[@]}" ps --format json worker | jq -s '
+  flatten | map(select(.State == "running" and .Health == "healthy")) | length')
+if (( workers != expected_workers )); then
+  echo "Expected $expected_workers healthy worker replicas, found $workers" >&2
+  exit 1
+fi
+
+# checkQueue can succeed just before consume registers the subscription.
+for attempt in {1..10}; do
+  if consumers=$("${compose[@]}" exec -T broker rabbitmqctl -q --timeout 5 list_queues name consumers |
+    awk '$1 == "webhook.v1" { print $2 }') && [[ $consumers == "$expected_workers" ]]; then
+    echo "$expected_workers workers subscribed to webhook.v1"
+    break
+  fi
+  echo "Attempt $attempt: expected $expected_workers consumers on webhook.v1, got ${consumers:-unknown}" >&2
+  if (( attempt == 10 )); then exit 1; fi
+  sleep 2
 done
