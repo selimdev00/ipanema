@@ -9,6 +9,11 @@ app.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_, body, do
   done(null, body),
 )
 const envelope = z.looseObject({ eventId: z.uuid(), biz: z.uuid(), subscription: z.uuid() })
+// The rollout probe expects an unsigned request to be rejected after a DB round trip.
+app.post('/probe', async (_, reply) => {
+  await db`select 1`
+  return reply.code(401).send()
+})
 app.post<{ Body: Buffer }>('/:route', async (req, r) => {
   if (!['/retry', '/offline', '/hook'].includes(req.url)) return r.code(404).send()
   const sig = z
