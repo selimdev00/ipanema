@@ -1,3 +1,4 @@
+import { destinations, subscription } from '../../packages/domain/hooks.ts'
 import { settings as policySchema, enabled } from '../../packages/domain/policy.ts'
 import { streams } from './stream.ts'
 import Fastify from 'fastify'
@@ -33,7 +34,7 @@ new Gauge({
   labelNames: ['metric'],
   async collect() {
     const [r] =
-      await db`select (select count(*) from bookings where status!='cancelled') active,count(*) filter(where delivered is null) pending,coalesce(max(extract(epoch from now()-created)) filter(where delivered is null),0) oldest,sum(attempts) retries,count(*) filter(where attempts>=5) failed,(select count(*) from pg_stat_activity where datname=current_database()) connections from events`
+      await db`select (select count(*) from bookings where status!='cancelled') active,count(*) filter(where delivered is null) pending,coalesce(max(extract(epoch from now()-created)) filter(where delivered is null),0) oldest,sum(attempts) retries,count(*) filter(where exhausted) failed,(select count(*) from pg_stat_activity where datname=current_database()) connections from events`
     for (const [metric, n] of Object.entries(r)) this.set({ metric }, Number(n))
   },
 })
@@ -163,6 +164,10 @@ app.post(api + ':op', async (req, r) => {
       await db`select secret,enabled,zone,currency,policy from businesses where id=${biz}`
     return {
       settings,
+      targets: [...destinations.keys()],
+      subscriptions: policy.flags.hooks
+        ? await db`select * from subscriptions where biz=${biz} order by name`
+        : [],
       promos: !policy.flags.discounts
         ? []
         : await db`select *,until::text from promos where biz=${biz}`,
@@ -230,10 +235,15 @@ from halls h cross join period where h.biz=${biz} order by name`
       const [row] = await t`insert into businesses(name) values(${name}) returning id`
       await t`insert into memberships values(${row.id},${actor})`
       await t`insert into sites(biz,name) values(${row.id},'Основная')`
+      await t`insert into subscriptions(biz) values(${row.id})`
       return row
     }
     if (op === 'book') return reserve(t, biz!, actor, staff, p, false)
     if (op === 'change' || external) return modify(t, biz!, actor, staff, p, external)
+    if (staff && op === 'subscription') {
+      enabled(policy, 'hooks')
+      return subscription(t, biz!, p)
+    }
     if (staff && op === 'policy') {
       const a = policySchema.parse(p)
       const [existing] = await t`select zone,currency from businesses where id=${biz} for update`
@@ -272,7 +282,7 @@ from halls h cross join period where h.biz=${biz} order by name`
       await t`insert into promos values(${biz},${a.code.toUpperCase()},${t.json(a.discount)},${a.until}) on conflict(biz,code) do update set discount=excluded.discount,until=excluded.until`
     if (a.action === 'hooks') await t`update businesses set enabled=${a.enabled} where id=${biz}`
     if (a.action === 'retry')
-      await t`update events set published=null,next_try=now(),attempts=0,error=null where biz=${biz} and id=${a.id} and delivered is null and attempts>=5`
+      await t`update events set published=null,delivered=null,exhausted=false,next_try=now(),attempts=0,error=null where biz=${biz} and id=${a.id}`
     return { ok: true }
   }
 })

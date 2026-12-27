@@ -19,7 +19,9 @@ async function emit(t: Tx, b: import('postgres').Row, type: string) {
     payment,
     total: quote.total,
   }
-  await t`insert into events(biz,body) select ${biz},${t.json(body)} from businesses where id=${biz} and enabled`
+  await t`insert into events(biz,body,subscription) select b.id,${t.json(body)},s.id
+from businesses b join subscriptions s on b.id=s.biz
+where b.id=${biz} and b.enabled and (b.policy->'flags'->>'hooks')::boolean and s.enabled and ${body.type}=any(s.types)`
 }
 export async function reserve(
   t: Tx,

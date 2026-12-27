@@ -1,3 +1,4 @@
+import { destinations } from '../../packages/domain/hooks.ts'
 import amqp from 'amqplib'
 import { createHmac } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -24,24 +25,30 @@ async function start() {
     consumed.inc()
     try {
       await db.begin(async (t) => {
-        const [e] =
-          await t`select e.*,b.secret from events e join businesses b on e.biz=b.id where e.id=${msg.content.toString()} for update of e`
-        if (!e || e.delivered || e.attempts >= 5 || !e.published) return
-        const body = JSON.stringify({ eventId: e.id, ...e.body })
-        const signature = createHmac('sha256', e.secret).update(body).digest('hex')
-        try {
-          const response = await fetch(process.env.MOCK_URL! + '/hook', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-signature': signature },
-            body,
-            signal: AbortSignal.timeout(3000),
-          })
-          if (!response.ok) throw Error('HTTP ' + response.status)
-        } catch (err) {
-          await t`update events set error=${String(err)},attempts=attempts+1,published=null,next_try=now()+power(2,attempts+1)*interval '1 second' where id=${e.id}`
+        const [e] = await t`select e.*,s.secret,s.timeout,s.target,s.backoff,s.attempts as maximum,
+(s.enabled and b.enabled and (b.policy->'flags'->>'hooks')::boolean) as active from events e join businesses b on e.biz=b.id join subscriptions s on s.id=e.subscription where e.id=${msg.content.toString()} for update of e`
+        if (!e || e.delivered || e.exhausted || !e.published) return
+        if (!e.active) {
+          await t`update events set exhausted=true,error='Отключено' where id=${e.id}`
           return
         }
-        await t`update events set delivered=now(),error=null where id=${e.id}`
+        const body = JSON.stringify({ eventId: e.id, subscription: e.subscription, ...e.body })
+        const signature = createHmac('sha256', e.secret).update(body).digest('hex')
+        try {
+          const response = await fetch(destinations.get(e.target)!, {
+            method: 'POST',
+            redirect: 'error',
+            headers: { 'content-type': 'application/json', 'x-signature': signature },
+            body,
+            signal: AbortSignal.timeout(e.timeout),
+          })
+          await response.body?.cancel()
+          if (!response.ok) throw Error('HTTP ' + response.status)
+        } catch (err) {
+          await t`update events set error=${String(err)},history=history||jsonb_build_object('at',now(),'error',${String(err)}::text),attempts=attempts+1,exhausted=attempts+1>=${e.maximum},published=null,next_try=now()+least(300,${e.backoff}*power(2,attempts))*interval '1 second' where id=${e.id}`
+          return
+        }
+        await t`update events set delivered=now(),error=null,history=history||jsonb_build_object('at',now(),'error',null) where id=${e.id}`
       })
       worker.ack(msg)
     } catch {
@@ -52,7 +59,7 @@ async function start() {
     // Keep the claim locked until broker confirmation. A crash rolls the claim back.
     const sent = await db.begin(async (t) => {
       const [e] =
-        await t`select id from events where published is null and attempts<5 and next_try<=now() order by next_try limit 1 for update skip locked`
+        await t`select id from events where published is null and not exhausted and next_try<=now() order by next_try limit 1 for update skip locked`
       if (!e) return false
       relay.sendToQueue(queue, Buffer.from(e.id), { persistent: true })
       await relay.waitForConfirms()
