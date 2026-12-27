@@ -1,3 +1,4 @@
+import { claim, deferLocked } from './claim.ts'
 import { destinations } from '../../packages/domain/hooks.ts'
 import amqp from 'amqplib'
 import { createHmac } from 'node:crypto'
@@ -17,7 +18,7 @@ async function start() {
   conn.on('error', () => {})
   conn.on('close', () => process.exit(1))
   const relay = await conn.createConfirmChannel(),
-    worker = await conn.createChannel()
+    worker = await conn.createConfirmChannel()
   await relay.assertQueue(queue, { durable: true })
   const monitor = await conn.createChannel()
   new Gauge({
@@ -33,9 +34,9 @@ async function start() {
     if (!msg) return
     consumed.inc()
     try {
-      await db.begin(async (t) => {
-        const [e] = await t`select e.*,s.secret,s.timeout,s.target,s.backoff,s.attempts as maximum,
-(s.enabled and b.enabled and (b.policy->'flags'->>'hooks')::boolean) as active from events e join businesses b on e.biz=b.id join subscriptions s on s.id=e.subscription where e.id=${msg.content.toString()} for update of e`
+      const result = await db.begin(async (t) => {
+        const e = await claim(t, msg.content.toString())
+        if (e === 'locked') return 'locked' as const
         if (!e || e.delivered || e.exhausted || !e.published) return
         if (!e.active) {
           await t`update events set exhausted=true,error='Отключено' where id=${e.id}`
@@ -59,6 +60,7 @@ async function start() {
         }
         await t`update events set delivered=now(),error=null,history=history||jsonb_build_object('at',now(),'error',null) where id=${e.id}`
       })
+      if (result === 'locked') await deferLocked(worker, queue, msg)
       worker.ack(msg)
     } catch (error) {
       console.error('Delivery transaction failed', (error as Error).message)
