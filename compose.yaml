@@ -3,12 +3,13 @@ x-app: &app
   image: ipanema-local
   pull_policy: never
   environment: &env
-    DATABASE_URL: postgres://ipa:${DB_PASS:?run sh ops/init.sh}@db/ipa
+    DATABASE_URL: postgres://ipa:${DB_PASS:?run sh ops/init.sh}@pool/ipa
     REDIS_URL: redis://cache
     AMQP_URL: amqp://ipa:${MQ_PASS:?run sh ops/init.sh}@broker
     MOCK_URL: http://mock:3000
     DEMO: '1'
   depends_on:
+    pool: {condition: service_healthy}
     migrate: { condition: service_completed_successfully }
   restart: on-failure
 services:
@@ -17,6 +18,21 @@ services:
     environment: { POSTGRES_USER: ipa, POSTGRES_PASSWORD: '${DB_PASS}' }
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck: { test: ['CMD', 'pg_isready', '-U', 'ipa'], interval: 2s, retries: 30 }
+  pool:
+    image: edoburu/pgbouncer@sha256:60da975e9d47dd4785df5f855ee803dd54a185cc9509a6c81497b18756cabc08
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DB_HOST: db
+      DB_USER: ipa
+      DB_PASSWORD: ${DB_PASS}
+      DB_NAME: ipa
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      MAX_CLIENT_CONN: 120
+      DEFAULT_POOL_SIZE: 24
+      MAX_DB_CONNECTIONS: 24
+    healthcheck: {test: ['CMD-SHELL','pg_isready -h 127.0.0.1 -p 5432 -U ipa'], interval: 3s, retries: 20}
   cache:
     image: redis:7-alpine
   broker:
@@ -27,7 +43,9 @@ services:
   migrate:
     build: .
     image: ipanema-local
-    environment: *env
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://ipa:${DB_PASS}@db/ipa
     command: [tsx, packages/database/migrate.ts]
     depends_on:
       db: { condition: service_healthy }

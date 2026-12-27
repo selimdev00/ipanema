@@ -1,6 +1,6 @@
 import postgres from 'postgres'
 export const db = postgres(process.env.DATABASE_URL!, {
-  max: 12,
+  max: 6, prepare: false,
   transform: { undefined: null },
   types: {},
 })
