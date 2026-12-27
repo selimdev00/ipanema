@@ -1,6 +1,6 @@
+import { DatePicker, formatDay } from '../../shared/ui'
 import {
   rowClass,
-  toolbarClass,
   panelClass,
   Action,
   Button,
@@ -218,7 +218,7 @@ function Settings({ biz, data, details }: Props) {
             <p key={p.code}>
               {p.code} · {p.discount.value}
               {p.discount.kind === 'percent' ? '%' : ' ' + unit(data.business.currency)} до{' '}
-              {p.until}
+              {formatDay(p.until)}
             </p>
           ))}
           <div className="grid gap-3 mt-4">
@@ -238,11 +238,11 @@ function Settings({ biz, data, details }: Props) {
                 ['fixed', unit(data.business.currency)],
               ]}
             />
-            <Field
-              type="date"
+            <DatePicker
               label="Действует до"
               value={until}
-              onChange={(e) => U(e.target.value)}
+              today={today(data.business.zone)}
+              onChange={U}
             />
             <Action
               run={async () => {
@@ -269,9 +269,15 @@ function Report({ biz, data, details }: Props) {
     [to, T] = useState(plus(from, 6)),
     [site, S] = useState('all'),
     [hall, H] = useState('all')
+  const invalid =
+    to < from
+      ? 'Дата окончания раньше начала. Измените период.'
+      : to > plus(from, 365)
+        ? 'Выберите период до года.'
+        : ''
   const { data: report, error } = useApi<
     { name: string; site: string; id: string; revenue: string; used: string; available: string }[]
-  >('report', { biz, from, to })
+  >('report', { biz, from, to }, !invalid)
   const rows =
     report?.filter(
       (r) => (site === 'all' || r.site === site) && (hall === 'all' || r.id === hall),
@@ -279,37 +285,49 @@ function Report({ biz, data, details }: Props) {
   const total = (k: 'used' | 'available' | 'revenue') => rows.reduce((n, r) => n + Number(r[k]), 0)
   return (
     <section className={panelClass}>
-      <div className={toolbarClass}>
-        <Field label="С" type="date" value={from} onChange={(e) => F(e.target.value)} />
-        <Field label="По" type="date" value={to} onChange={(e) => T(e.target.value)} />
+      <div className="mb-5 grid items-end gap-3 min-[370px]:grid-cols-2 md:grid-cols-[10rem_10rem_minmax(0,1fr)_minmax(0,1fr)] max-w-4xl">
+        <DatePicker label="С" value={from} today={today(data.business.zone)} onChange={F} />
+        <DatePicker label="По" value={to} today={today(data.business.zone)} onChange={T} />
         {data.business.policy.flags.locations && (
+          <label className="grid gap-1 min-w-0">
+            Филиал
+            <Choice
+              label="Филиал"
+              value={site}
+              onChange={(s) => {
+                S(s)
+                H('all')
+              }}
+              options={[
+                ['all', 'Все филиалы'],
+                ...data.sites.map((s) => [s.id, s.name] as [string, string]),
+              ]}
+            />
+          </label>
+        )}
+        <label className="grid gap-1 min-w-0">
+          Зал
           <Choice
-            label="Филиал"
-            value={site}
-            onChange={(s) => {
-              S(s)
-              H('all')
-            }}
+            label="Зал"
+            value={hall}
+            onChange={H}
             options={[
-              ['all', 'Все филиалы'],
-              ...data.sites.map((s) => [s.id, s.name] as [string, string]),
+              ['all', 'Все залы'],
+              ...data.halls
+                .filter((h) => site === 'all' || site === h.site)
+                .map((s) => [s.id, s.name] as [string, string]),
             ]}
           />
-        )}
-        <Choice
-          label="Зал"
-          value={hall}
-          onChange={H}
-          options={[
-            ['all', 'Все залы'],
-            ...data.halls
-              .filter((h) => site === 'all' || site === h.site)
-              .map((s) => [s.id, s.name] as [string, string]),
-          ]}
-        />
+        </label>
       </div>
-      {error ? (
+      {invalid ? (
+        <p role="alert">{invalid}</p>
+      ) : error ? (
         <p role="alert">{error.message}</p>
+      ) : !report ? (
+        <p role="status">Загружаем отчёт…</p>
+      ) : !rows.length ? (
+        <p>Нет залов для выбранных фильтров.</p>
       ) : (
         <>
           <h2 className="mb-3 text-lg font-semibold">
@@ -334,7 +352,12 @@ function Report({ biz, data, details }: Props) {
         <div className={rowClass} key={r.id}>
           <b>{r.name}</b>
           <span>{money(+r.revenue, data.business.currency)}</span>
-          <meter min={0} max={+r.available || 1} value={+r.used} />
+          <meter
+            aria-label={'Загрузка · ' + r.name}
+            min={0}
+            max={+r.available || 1}
+            value={+r.used}
+          />
           <span>{+r.available ? Math.round((+r.used * 100) / +r.available) + '%' : '—'}</span>
         </div>
       ))}

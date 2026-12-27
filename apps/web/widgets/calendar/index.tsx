@@ -1,4 +1,5 @@
-import { toolbarClass, Button, Field, Choice } from '../../shared/ui'
+import { DatePicker } from '../../shared/ui'
+import { toolbarClass, Button, Choice } from '../../shared/ui'
 import { Auth } from '../../features/auth'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
@@ -55,13 +56,7 @@ export function Schedule({
           <Button aria-label="Назад" onClick={() => pick(plus(date, -1))}>
             <ChevronLeft size={17} />
           </Button>
-          <Field
-            label=""
-            type="date"
-            aria-label="Дата"
-            value={date}
-            onChange={(e) => e.target.value && pick(e.target.value)}
-          />
+          <DatePicker compact label="Дата" value={date} today={today} onChange={pick} />
           <Button aria-label="Вперёд" onClick={() => pick(plus(date, 1))}>
             <ChevronRight size={17} />
           </Button>

@@ -1,4 +1,5 @@
 import {
+  Disclosure,
   rowClass,
   panelClass,
   Action,
@@ -160,10 +161,9 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
             {settings.enabled ? 'Отключить интеграцию' : 'Включить интеграцию'}
           </Action>
         </div>
-        <details className="mt-3">
-          <summary className="cursor-pointer">Учебная CRM · POST /api/v1/incoming</summary>
+        <Disclosure title={<>Учебная CRM · POST /api/v1/incoming</>}>
           <code className="break-all">Bearer {settings.secret}</code>
-        </details>
+        </Disclosure>
       </section>
       <section className={panelClass}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -176,15 +176,15 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
             <p>Нет доступных получателей</p>
           )}
         </div>
+        {!subscriptions.length && <p>Подписок пока нет.</p>}
         {subscriptions.map((s) => (
           <div key={s.id} className={rowClass}>
             <div className="min-w-0 wrap-anywhere">
               <strong>{s.name}</strong> · {s.target} · {s.enabled ? 'Активна' : 'Отключена'}
               <p>{s.types.join(', ')}</p>
-              <details>
-                <summary className="cursor-pointer">Секрет подписки</summary>
+              <Disclosure title={<>Секрет подписки</>}>
                 <code>{s.secret}</code>
-              </details>
+              </Disclosure>
             </div>
             <Button variant="soft" onClick={() => E(s)}>
               Изменить
@@ -210,15 +210,15 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
               <strong>{e.body.type}</strong> · {e.body.id.slice(0, 8)} ·{' '}
               {subscriptions.find((s) => s.id === e.subscription)?.name ?? e.subscription}
               <p role="status">{deliveryStatus(e, settings.zone)}</p>
-              <details>
-                <summary className="cursor-pointer">Попытки ({e.history.length})</summary>
+              <Disclosure title={<>Попытки ({e.history.length})</>}>
+                {!e.history.length && <p>Попыток пока нет</p>}
                 {e.history.map((h, i) => (
                   <p key={i}>
                     {new Date(h.at).toLocaleString('ru-RU', { timeZone: settings.zone })} ·{' '}
                     {h.error || 'Доставлено'}
                   </p>
                 ))}
-              </details>
+              </Disclosure>
             </div>
             <Action secondary run={() => save('admin', { biz, action: 'retry', id: e.id })}>
               Повторить

@@ -1,7 +1,8 @@
+import { DatePicker, formatDay } from '../../shared/ui'
 import { useState } from 'react'
 import { useApi, save, client } from '../../shared/api'
 import { Action, Choice, Field, Modal } from '../../shared/ui'
-import { unit, money, times, minutes, clock, type Hall } from '../../entities/hall'
+import { unit, today, money, times, minutes, clock, type Hall } from '../../entities/hall'
 import type { Business, Selection } from '../../entities/booking'
 import { useSession } from '../../entities/session'
 import type { ReactNode } from 'react'
@@ -70,7 +71,7 @@ export function BookingEditor({
       {done ? (
         <>
           <p>
-            {halls.find((h) => h.id === hall)?.name} · {date} · {clock(start)}–
+            {halls.find((h) => h.id === hall)?.name} · {formatDay(date)} · {clock(start)}–
             {clock(start + duration)}
           </p>
           <Action run={async () => close()}>Готово</Action>
@@ -120,7 +121,7 @@ export function BookingEditor({
             value={hall}
             onChange={setHall}
           />
-          <Field label="Дата" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DatePicker label="Дата" value={date} today={today(zone)} onChange={setDate} />
           <div className="grid grid-cols-2 gap-3">
             <label className="min-w-0">
               Начало
@@ -196,7 +197,7 @@ export function BookingEditor({
             <div>
               {data.map((x) => (
                 <div key={x.date} className="flex justify-between">
-                  <span>{x.date}</span>
+                  <span>{formatDay(x.date)}</span>
                   <strong>{x.busy ? 'Уже занято' : money(x.quote.total, currency)}</strong>
                 </div>
               ))}

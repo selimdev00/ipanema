@@ -1,4 +1,4 @@
-import { panelClass, Choice, Field, SaveForm, Toggle } from '../../shared/ui'
+import { Disclosure, panelClass, Choice, Field, SaveForm, Toggle } from '../../shared/ui'
 import { useState } from 'react'
 import { save } from '../../shared/api'
 import type { Policy } from '../../entities/booking'
@@ -132,8 +132,7 @@ export function PolicyEditor({ biz, settings }: { biz: string; settings: Setting
             ))}
           </div>
         </fieldset>
-        <details>
-          <summary className="cursor-pointer font-semibold">Лимиты запросов по операциям</summary>
+        <Disclosure title={<>Лимиты запросов по операциям</>}>
           <p className="mt-2">
             Запросов в минуту на пользователя. Оставьте поле пустым для стандартного лимита 600.
           </p>
@@ -151,7 +150,7 @@ export function PolicyEditor({ biz, settings }: { biz: string; settings: Setting
               />
             ))}
           </div>
-        </details>
+        </Disclosure>
       </SaveForm>
     </section>
   )
