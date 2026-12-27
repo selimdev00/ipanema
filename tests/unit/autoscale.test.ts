@@ -1,10 +1,38 @@
 import { describe, expect, it, vi } from 'vitest'
 // @ts-expect-error Standalone host script has no TS declarations.
-import { config, decide, tick } from '../../ops/autoscale.mjs'
+import { acquire, config, decide, tick } from '../../ops/autoscale.mjs'
 
 const [api, worker] = config({}).services
 
 describe('host autoscaler', () => {
+  it('starts minimal and returns to a single replica after stable idle', () => {
+    expect(config({}).services).toMatchObject([
+      { name: 'api', min: 1, max: 6, target: 30, up: 10, down: 120, cooldown: 45 },
+      { name: 'worker', min: 1, max: 8, target: 10, up: 10, down: 120, cooldown: 45 },
+    ])
+    for (const policy of [api, worker]) {
+      const state = {}
+      expect(decide(policy, state, 1, policy.target + 1, 0)).toBe(1)
+      expect(decide(policy, state, 1, policy.target + 1, 10)).toBe(2)
+      expect(decide(policy, state, 2, 0, 20)).toBe(2)
+      expect(decide(policy, state, 2, 0, 139)).toBe(2)
+      expect(decide(policy, state, 2, 0, 140)).toBe(1)
+      expect(decide(policy, state, 1, 0, 300)).toBe(1)
+    }
+  })
+
+  it('guards each Compose project until the controller exits', async () => {
+    const name = 'autoscale-test-' + process.pid
+    const guard = await acquire(name)
+    try {
+      await expect(acquire(name)).rejects.toThrow('already running')
+    } finally {
+      guard.close()
+    }
+    const replacement = await acquire(name)
+    replacement.close()
+  })
+
   it('rejects invalid limits before touching Compose', () => {
     for (const env of [
       { API_MAX: 7 },

@@ -1,15 +1,14 @@
-import { env as testEnv } from 'node:process'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { env } from 'node:process'
 import { setTimeout as wait } from 'node:timers/promises'
 
 const biz = '11111111-1111-4111-8111-111111111111'
-const expected = Number(env.EXPECTED_API ?? 2)
+const expected = Number(env.EXPECTED_API ?? 1)
 let cookie = ''
 async function post(op, payload) {
   const response = await globalThis.fetch(
-    `http://127.0.0.1:${Number(testEnv.IPANEMA_PORT ?? 8086)}/api/v1/` + op,
+    `http://127.0.0.1:${Number(env.IPANEMA_PORT ?? 8086)}/api/v1/` + op,
     {
       method: 'POST',
       headers: { cookie, 'content-type': 'application/json', 'idempotency-key': randomUUID() },

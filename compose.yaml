@@ -56,12 +56,12 @@ services:
       db: { condition: service_healthy }
   api:
     <<: *app
-    deploy: { replicas: 2 }
+    deploy: { replicas: 1 }
   mock:
     <<: *app
     command: [tsx, apps/mock-crm/server.ts]
   worker:
-    deploy: { replicas: 2 }
+    deploy: { replicas: 1 }
     <<: *app
     depends_on:
       <<: *runtime

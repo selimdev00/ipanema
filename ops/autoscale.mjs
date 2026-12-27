@@ -1,4 +1,7 @@
-import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
+import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +25,7 @@ export function config(env) {
   const services = Object.entries(ceilings).map(([name, ceiling]) => {
     const prefix = name.toUpperCase()
     const max = number(prefix + '_MAX', ceiling, ceiling)
-    const min = number(prefix + '_MIN', 2, max)
+    const min = number(prefix + '_MIN', 1, max)
     const mode = env[prefix + '_MODE'] ?? 'auto'
     if (!['auto', 'manual'].includes(mode)) throw Error('Invalid ' + prefix + '_MODE')
     return {
@@ -73,8 +76,8 @@ export function decide(policy, state, current, load, now) {
   return direction === 'up' ? desired : current - 1
 }
 
-export async function metric(query) {
-  const url = new globalThis.URL('http://127.0.0.1:9086/api/v1/query')
+export async function metric(query, port = 9086) {
+  const url = new globalThis.URL(`http://127.0.0.1:${port}/api/v1/query`)
   url.searchParams.set('query', query)
   const response = await globalThis.fetch(url, { signal: globalThis.AbortSignal.timeout(4000) })
   if (!response.ok) throw Error('Prometheus HTTP ' + response.status)
@@ -94,10 +97,11 @@ export async function metric(query) {
   return Number(value)
 }
 
+const root = fileURLToPath(new globalThis.URL('../', import.meta.url))
 const execute = promisify(execFile)
 async function compose(...args) {
   const { stdout } = await execute('docker', ['compose', ...args], {
-    cwd: fileURLToPath(new globalThis.URL('../', import.meta.url)),
+    cwd: root,
     timeout: 60000,
   })
   return stdout.trim()
@@ -141,13 +145,74 @@ export async function tick(policy, state, dry, docker = compose, read = metric) 
   }
 }
 
+// An exclusive loopback bind is released by the OS even after a crash.
+// Never accept commands on the guard socket.
+export async function acquire(project) {
+  const port = 20000 + (createHash('sha256').update(project).digest().readUInt16BE() % 20000)
+  const guard = createServer((socket) => socket.destroy())
+  guard.listen({ host: '127.0.0.1', port, exclusive: true })
+  try {
+    await once(guard, 'listening')
+  } catch (error) {
+    if (error.code === 'EADDRINUSE')
+      throw Error(`Controller already running for ${project} or guard port ${port} in use`)
+    throw error
+  }
+  return guard
+}
+
+async function lifecycle(...args) {
+  const child = spawn('docker', ['compose', ...args], { cwd: root, stdio: 'inherit' })
+  const [code] = await once(child, 'close')
+  if (code !== 0) throw Error(`Compose ${args[0]} failed`)
+}
+
 async function main() {
   const { services, interval, dry } = config(process.env)
-  const states = services.map(() => ({}))
-  while (true) {
-    for (const [i, service] of services.entries()) await tick(service, states[i], dry)
-    await sleep(interval * 1000)
+  const start = process.argv[2] === '--start'
+  if (process.argv.length > (start ? 3 : 2) || (start && dry))
+    throw Error('Use node ops/autoscale.mjs for an existing stack, or sh ops/start.sh to start it')
+  const { name, services: stack } = JSON.parse(await compose('config', '--format', 'json'))
+  const port = stack.prometheus.ports.find(
+    (p) => p.target === 9090 && p.host_ip === '127.0.0.1',
+  )?.published
+  if (!Number.isInteger(Number(port)) || Number(port) < 1)
+    throw Error('Expected a loopback Prometheus port')
+  const guard = await acquire(name)
+  const stop = new globalThis.AbortController()
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop.abort())
+  let started = false
+  try {
+    if (start) {
+      const scales = services.flatMap((s) => ['--scale', s.name + '=' + s.min])
+      await lifecycle('up', '-d', '--build', ...scales)
+      started = true
+    }
+    const states = services.map(() => ({}))
+    console.log('Monitoring', name, 'via Prometheus on', port)
+    while (!stop.signal.aborted) {
+      for (const [i, service] of services.entries()) {
+        if (stop.signal.aborted) break
+        await tick(service, states[i], dry, compose, (query) => metric(query, port))
+      }
+      await sleep(interval * 1000, undefined, { signal: stop.signal }).catch((error) => {
+        if (!stop.signal.aborted) throw error
+      })
+    }
+  } finally {
+    try {
+      if (started || (start && stop.signal.aborted)) await lifecycle('stop')
+    } finally {
+      guard.close()
+    }
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main()
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    await main()
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  }
+}
