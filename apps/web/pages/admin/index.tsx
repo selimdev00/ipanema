@@ -7,13 +7,17 @@ import {
   Field,
   Choice,
   Menu,
+  Modal,
+  MenuItem,
+  SectionMenu,
+  Disclosure,
   Navigation,
   SaveForm,
 } from '../../shared/ui'
 import { PolicyEditor, type SettingsData } from '../../features/policy'
 import { Subscriptions, type Hooks } from '../../features/subscriptions'
 import { useCalendar } from '../../entities/booking'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useApi, save, api, client } from '../../shared/api'
 import { Auth } from '../../features/auth'
 import { HallEditor } from '../../features/hall-editor'
@@ -21,32 +25,79 @@ import { Schedule } from '../../widgets/calendar'
 import { useSession } from '../../entities/session'
 import type { Booking, Calendar } from '../../entities/booking'
 import { today, localTime, unit, plus, clock, money, type Hall } from '../../entities/hall'
+import { Directory, type Promo } from '../../features/directory'
 type Details = Hooks & {
   settings: SettingsData
-  promos: { code: string; until: string; discount: { kind: string; value: number } }[]
+  promos: Promo[]
   refunds: Booking[]
 }
 const tabs: [string, string][] = [
   ['day', 'Расписание'],
   ['rooms', 'Залы и тарифы'],
+  ['locations', 'Филиалы'],
+  ['promotions', 'Промокоды'],
   ['report', 'Аналитика'],
   ['settings', 'Настройки'],
   ['events', 'Интеграции'],
 ]
+const selectedCompany = () => new URLSearchParams(location.search).get('company') ?? ''
 export function Admin() {
   const { data: me, isLoading, error } = useSession()
-  const [org, O] = useState(''),
-    [selectedTab, T] = useState('day'),
+  const [creating, showCreate] = useState(false)
+  const [org, O] = useState(selectedCompany),
+    [selectedTab, select] = useState(() => location.hash.slice(1) || 'day'),
     [edit, E] = useState<Hall | null>()
-  const biz = org || me?.businesses[0]?.id || ''
+  useEffect(() => {
+    const sync = () => {
+      O(selectedCompany())
+      E(undefined)
+      if (location.hash !== '#main') select(location.hash.slice(1) || 'day')
+    }
+    window.addEventListener('hashchange', sync)
+    window.addEventListener('popstate', sync)
+    return () => {
+      window.removeEventListener('hashchange', sync)
+      window.removeEventListener('popstate', sync)
+    }
+  }, [])
+  function T(next: string) {
+    select(next)
+    if (location.hash.slice(1) !== next) history.pushState(null, '', '#' + next)
+  }
+  const biz = org
+    ? (me?.businesses.find((b) => b.id === org)?.id ?? '')
+    : (me?.businesses[0]?.id ?? '')
+  function switchCompany(id: string, section: string) {
+    history.pushState(null, '', '?company=' + encodeURIComponent(id) + '#' + section)
+    O(id)
+    select(section)
+    E(undefined)
+  }
+  useEffect(() => {
+    if (!org && biz)
+      history.replaceState(null, '', '?company=' + encodeURIComponent(biz) + location.hash)
+  }, [biz, org])
   const { data, error: err, pending, date, pick: D } = useCalendar(biz)
   const flags = data?.business.policy.flags
   const items = tabs.filter(([id]) =>
-    id === 'report' ? flags?.analytics : id === 'events' ? flags?.hooks : true,
+    id === 'locations'
+      ? flags?.locations
+      : id === 'promotions'
+        ? flags?.discounts
+        : id === 'report'
+          ? flags?.analytics
+          : id === 'events'
+            ? flags?.hooks
+            : true,
   )
 
   const tab = items.some(([id]) => id === selectedTab) ? selectedTab : 'day'
-  if (flags && tab !== selectedTab) T(tab)
+  useEffect(() => {
+    if (flags && tab !== selectedTab) {
+      select(tab)
+      history.replaceState(null, '', '#' + tab)
+    }
+  }, [flags, selectedTab, tab])
 
   const {
     data: details,
@@ -56,7 +107,7 @@ export function Admin() {
     'details',
     { biz },
     !!biz &&
-      (['settings', 'report', 'events'].includes(tab) ||
+      (['settings', 'report', 'events', 'promotions'].includes(tab) ||
         (tab === 'day' && !!flags?.payments && !flags.analytics)),
   )
   if (error || err) return <p role="alert">{(error || err)?.message}</p>
@@ -71,6 +122,15 @@ export function Admin() {
         <Auth />
       </section>
     )
+  if (org && !biz)
+    return (
+      <section className={panelClass}>
+        <p role="alert">Компания недоступна для этого аккаунта.</p>
+        <a className="underline" href="/">
+          Вернуться в кабинет
+        </a>
+      </section>
+    )
   const create = (
     <SaveForm
       title="Создать компанию"
@@ -80,8 +140,8 @@ export function Admin() {
         const r = await api<{ id: string }>('create', { name })
         await client.invalidateQueries()
         D('')
-        O(r.id)
-        T('rooms')
+        showCreate(false)
+        switchCompany(r.id, 'rooms')
       }}
     >
       <Field name="company" required maxLength={80} label="Название компании" />
@@ -100,26 +160,46 @@ export function Admin() {
   const link = '/b/' + biz
   return (
     <>
-      <div className="flex flex-wrap gap-x-4 items-center justify-between mb-2">
-        <Menu key={biz} title={data?.business.name ?? 'Компания'}>
-          {me.businesses.map((b) => (
-            <Button
-              key={b.id}
-              onClick={() => {
-                T('day')
-                O(b.id)
-              }}
-            >
-              {b.name}
-            </Button>
-          ))}
-          {create}
-        </Menu>
-        <a className="text-[#ad0062] font-medium" href={link} target="_blank" rel="noreferrer">
+      <div className="flex items-center justify-between gap-2 mb-2 max-lg:border-b max-lg:border-zinc-200 max-lg:pb-2">
+        <div className="flex min-w-0 items-center gap-1">
+          <SectionMenu items={items} value={tab} />
+          <Menu key={biz} title={data?.business.name ?? 'Компания'}>
+            <p className="px-3 pt-1 text-xs text-zinc-600">Мои компании</p>
+            {me.businesses.map((b) => (
+              <MenuItem
+                key={b.id}
+                aria-current={biz === b.id}
+                className="justify-start! text-left wrap-anywhere aria-current:bg-zinc-100"
+                onClick={() => {
+                  switchCompany(b.id, 'day')
+                }}
+              >
+                {b.name}
+              </MenuItem>
+            ))}
+            <MenuItem className="justify-start! text-[#ad0062]" onClick={() => showCreate(true)}>
+              Новая компания
+            </MenuItem>
+          </Menu>
+          {creating && (
+            <Modal title="Новая компания" close={() => showCreate(false)}>
+              <p>
+                У компании будут свои залы и брони. Ещё один адрес добавьте в разделе «Филиалы».
+              </p>
+              {create}
+            </Modal>
+          )}
+        </div>
+        <a
+          className="shrink-0 text-[#ad0062] font-medium max-[380px]:text-xs"
+          href={link}
+          target="_blank"
+          rel="noreferrer"
+        >
           Страница клиента ↗
         </a>
       </div>
-      <Navigation items={items} value={tab} select={T}>
+      <Navigation compact items={items} value={tab} select={T}>
         {loadingDetails && <p role="status">Загружаем данные…</p>}
         {detailsError && <p role="alert">{detailsError.message}</p>}
         <h1 className="mb-6 mt-5 text-3xl font-semibold tracking-tight leading-[1.13] first-letter:uppercase md:text-4xl md:leading-[1.13]">
@@ -153,23 +233,54 @@ export function Admin() {
             </Button>
             <section className={panelClass}>
               {data.halls.map((h) => (
-                <button
-                  key={h.id}
-                  className={rowClass + ' w-full hover:bg-stone-50'}
-                  onClick={() => E(h)}
-                >
-                  <strong>{h.name}</strong>
-                  {flags?.locations && <span>{data.sites.find((s) => s.id === h.site)?.name}</span>}
-                  <span>
-                    {clock(h.config.open)}–{clock(h.config.close)}
-                  </span>
-                  <b>
-                    {h.config.base} {unit(data.business.currency)}/ч ›
-                  </b>
-                </button>
+                <div key={h.id} className={rowClass}>
+                  <button
+                    className="flex flex-1 min-w-0 items-center flex-wrap justify-between gap-3 hover:bg-stone-50 text-left min-h-11"
+                    onClick={() => E(h)}
+                  >
+                    <strong>{h.name}</strong>
+                    {flags?.locations && (
+                      <span>{data.sites.find((s) => s.id === h.site)?.name}</span>
+                    )}
+                    <span>
+                      {clock(h.config.open)}–{clock(h.config.close)}
+                    </span>
+                    <b>
+                      {h.config.base} {unit(data.business.currency)}/ч ›
+                    </b>
+                  </button>
+                  <Action
+                    secondary
+                    confirmation={
+                      'Отправить в архив «' +
+                      h.name +
+                      '»? История сохранится, новые брони станут недоступны.'
+                    }
+                    run={() => save('archiveHall', { biz, id: h.id, archived: true })}
+                  >
+                    В архив
+                  </Action>
+                </div>
               ))}
               {!data.halls.length && 'Настройте часы работы и тариф для первого зала.'}
             </section>
+            {data.archivedHalls.length > 0 && (
+              <Disclosure title={'Архив залов · ' + data.archivedHalls.length}>
+                {data.archivedHalls.map((h) => (
+                  <div key={h.id} className={rowClass}>
+                    <strong>
+                      {h.name} · {data.sites.find((s) => s.id === h.site)?.name}
+                    </strong>
+                    <Action
+                      secondary
+                      run={() => save('archiveHall', { biz, id: h.id, archived: false })}
+                    >
+                      Восстановить
+                    </Action>
+                  </div>
+                ))}
+              </Disclosure>
+            )}
             {edit !== undefined && (
               <HallEditor
                 business={data.business}
@@ -181,11 +292,19 @@ export function Admin() {
             )}
           </>
         )}
+        {data && tab === 'locations' && <Directory key={biz} data={data} />}
+        {data && details && tab === 'promotions' && (
+          <Directory key={biz} data={data} promos={details.promos} />
+        )}
         {data && details && flags?.analytics && tab === 'report' && (
           <Report key={biz} biz={biz} data={data} details={details} />
         )}
         {data && details && tab === 'settings' && (
-          <Settings key={biz} biz={biz} data={data} details={details} />
+          <PolicyEditor
+            key={biz + JSON.stringify(details.settings)}
+            biz={biz}
+            settings={details.settings}
+          />
         )}
         {flags?.hooks && details && tab === 'events' && (
           <Subscriptions key={biz} biz={biz} details={details} />
@@ -195,106 +314,6 @@ export function Admin() {
   )
 }
 type Props = { biz: string; data: Calendar; details: Details }
-function Settings({ biz, data, details }: Props) {
-  const [name, N] = useState(''),
-    [code, C] = useState(''),
-    [value, V] = useState(10),
-    [kind, K] = useState('percent'),
-    [until, U] = useState(plus(today(data.business.zone), 30))
-  return (
-    <div className="grid gap-5 md:grid-cols-2">
-      <PolicyEditor
-        key={
-          JSON.stringify(details.settings.policy) +
-          details.settings.zone +
-          details.settings.currency
-        }
-        biz={biz}
-        settings={details.settings}
-      />
-      {data.business.policy.flags.locations && (
-        <section className={panelClass}>
-          <h2 className="mb-3 text-lg font-semibold">Филиалы</h2>
-          {data.sites.map((s) => (
-            <p key={s.id}>{s.name}</p>
-          ))}
-          <SaveForm
-            title="Добавить"
-            submit={async () => {
-              if (!name.trim()) throw Error('Введите название филиала')
-              await save('site', { biz, name })
-              N('')
-            }}
-          >
-            <Field
-              label="Новый филиал"
-              required
-              maxLength={80}
-              value={name}
-              onChange={(e) => N(e.target.value)}
-            />
-          </SaveForm>
-        </section>
-      )}
-      {data.business.policy.flags.discounts && (
-        <section className={panelClass}>
-          <h2 className="mb-3 text-lg font-semibold">Промокоды</h2>
-          {details.promos.map((p) => (
-            <p key={p.code}>
-              {p.code} · {p.discount.value}
-              {p.discount.kind === 'percent' ? '%' : ' ' + unit(data.business.currency)} до{' '}
-              {formatDay(p.until)}
-            </p>
-          ))}
-          <SaveForm
-            title="Сохранить"
-            submit={async () => {
-              if (!code.trim()) throw Error('Введите промокод')
-              await save('promo', { biz, code, discount: { kind, value }, until })
-              C('')
-            }}
-          >
-            <Field
-              label="Код"
-              required
-              spellCheck={false}
-              maxLength={40}
-              value={code}
-              onChange={(e) => C(e.target.value)}
-            />
-            <Field
-              type="number"
-              label="Скидка"
-              required
-              min={1}
-              max={kind === 'percent' ? 100 : 100000}
-              value={value}
-              onChange={(e) => V(+e.target.value)}
-            />
-            <label className="grid gap-1">
-              Единицы
-              <Choice
-                label="Единицы"
-                value={kind}
-                onChange={K}
-                options={[
-                  ['percent', '%'],
-                  ['fixed', unit(data.business.currency)],
-                ]}
-              />
-            </label>
-            <DatePicker
-              label="Действует до"
-              value={until}
-              today={today(data.business.zone)}
-              onChange={U}
-            />
-          </SaveForm>
-        </section>
-      )}
-    </div>
-  )
-}
 function Refunds({ data, details }: Pick<Props, 'data' | 'details'>) {
   const { id: biz, policy, zone, currency } = data.business
   if (!policy.flags.payments || !details.refunds.length) return null
@@ -304,7 +323,7 @@ function Refunds({ data, details }: Pick<Props, 'data' | 'details'>) {
       {details.refunds.map((b) => {
         const start = localTime(zone, new Date(b.starts))
         const label = [
-          data.halls.find((h) => h.id === b.hall)?.name,
+          [...data.halls, ...data.archivedHalls].find((h) => h.id === b.hall)?.name,
           formatDay(start.slice(0, 10)),
           start.slice(11),
           b.phone,
@@ -330,6 +349,16 @@ function Report({ biz, data, details }: Props) {
     [to, T] = useState(plus(from, 6)),
     [site, S] = useState('all'),
     [hall, H] = useState('all')
+  const halls = [...data.halls, ...data.archivedHalls]
+  if (
+    site !== 'all' &&
+    (!data.business.policy.flags.locations || !data.sites.some((s) => s.id === site))
+  ) {
+    S('all')
+    H('all')
+  }
+  if (hall !== 'all' && !halls.some((h) => h.id === hall && (site === 'all' || site === h.site)))
+    H('all')
   const invalid =
     to < from
       ? 'Дата окончания раньше начала. Измените период.'
@@ -374,7 +403,7 @@ function Report({ biz, data, details }: Props) {
             onChange={H}
             options={[
               ['all', 'Все залы'],
-              ...data.halls
+              ...halls
                 .filter((h) => site === 'all' || site === h.site)
                 .map((s) => [s.id, s.name] as [string, string]),
             ]}

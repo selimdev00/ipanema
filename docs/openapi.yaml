@@ -200,6 +200,12 @@ paths:
         default:
           $ref: '#/components/responses/Error'
       parameters:
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0, maximum: 2147483647 }
+        - in: query
+          name: failed
+          schema: { type: boolean }
         - in: path
           name: biz
           required: true
@@ -496,6 +502,69 @@ paths:
                 $ref: '#/components/schemas/Saved'
         default:
           $ref: '#/components/responses/Error'
+  /api/v2/businesses/{biz}/locations/{id}:
+    put:
+      tags:
+        - Управление
+      operationId: editSite
+      summary: Изменить филиал
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: biz
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - in: path
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteInput'
+      responses:
+        '200':
+          description: Сохранено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Saved'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags:
+        - Управление
+      operationId: deleteSite
+      summary: Удалить филиал
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: biz
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - in: path
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - $ref: '#/components/parameters/Key'
+      responses:
+        '200':
+          description: Удалено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
   /api/v2/businesses/{biz}/halls:
     post:
       tags:
@@ -527,6 +596,40 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /api/v2/businesses/{biz}/halls/{id}:
+    patch:
+      tags:
+        - Управление
+      operationId: archiveHall
+      summary: Архивировать или восстановить зал
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: biz
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - in: path
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArchiveInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
     put:
       tags:
         - Управление
@@ -566,7 +669,7 @@ paths:
       tags:
         - Управление
       operationId: promo
-      summary: Создать или обновить промокод
+      summary: Создать промокод
       security:
         - session: []
       parameters:
@@ -588,7 +691,70 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AdminResult'
+                $ref: '#/components/schemas/Saved'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v2/businesses/{biz}/promotions/{id}:
+    put:
+      tags:
+        - Управление
+      operationId: editPromo
+      summary: Изменить промокод
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: biz
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - in: path
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromoInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Saved'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags:
+        - Управление
+      operationId: deletePromo
+      summary: Удалить промокод
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: biz
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - in: path
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - $ref: '#/components/parameters/Key'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
         default:
           $ref: '#/components/responses/Error'
   /api/v2/businesses/{biz}/policy:
@@ -711,6 +877,40 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /api/v2/businesses/{biz}/subscriptions/{id}:
+    patch:
+      tags:
+        - Интеграции
+      operationId: archiveSubscription
+      summary: Архивировать или восстановить подписку
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: biz
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - in: path
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArchiveInput'
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        default:
+          $ref: '#/components/responses/Error'
     put:
       tags:
         - Интеграции
@@ -972,6 +1172,14 @@ components:
               - id
               - name
               - biz
+        archivedHalls:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              site: { type: string, format: uuid }
         halls:
           type: array
           items:
@@ -1280,6 +1488,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Empty'
+        moreEvents: { type: boolean }
         events:
           type: array
           items:
@@ -1287,7 +1496,13 @@ components:
         promos:
           type: array
           items:
-            $ref: '#/components/schemas/Empty'
+            allOf:
+              - $ref: '#/components/schemas/PromoInput'
+              - type: object
+                required: [id]
+                properties:
+                  id:
+                    $ref: '#/components/schemas/UUID'
         refunds:
           type: array
           items:
@@ -1652,6 +1867,11 @@ components:
           maxLength: 80
       required:
         - name
+    ArchiveInput:
+      type: object
+      properties:
+        archived: { type: boolean }
+      required: [archived]
     HallInput:
       type: object
       properties:

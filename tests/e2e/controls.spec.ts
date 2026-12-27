@@ -1,3 +1,4 @@
+import { section as goToSection } from './section'
 import { test, expect } from '@playwright/test'
 
 test.use({ timezoneId: 'America/Los_Angeles', hasTouch: true })
@@ -5,7 +6,7 @@ test('tenant dates, responsive filters and keyboard disclosures', async ({ page 
   await page.clock.setFixedTime(new Date('2026-12-26T23:30:00Z'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Войти' }).click()
-  await page.getByRole('tab', { name: 'Аналитика' }).click()
+  await goToSection(page, 'Аналитика')
   const from = page.getByRole('button', { name: /^С · / })
   await expect(from).toHaveText('27.12.2026')
   await expect(page.getByRole('button', { name: /^По · / })).toHaveText('02.01.2027')
@@ -36,7 +37,7 @@ test('tenant dates, responsive filters and keyboard disclosures', async ({ page 
   await page.keyboard.press('Enter')
   await expect(from).toHaveText('28.12.2026')
   await expect(page.getByText(/Выручка/)).toBeVisible()
-  await page.getByRole('tab', { name: 'Настройки' }).click()
+  await goToSection(page, 'Настройки')
   const limits = page.getByRole('button', { name: /Лимиты/ })
   await limits.press('Space')
   const field = page.locator('[name="limit.calendar"]')
@@ -45,9 +46,12 @@ test('tenant dates, responsive filters and keyboard disclosures', async ({ page 
   await expect(limits).toHaveAttribute('aria-expanded', 'false')
   await limits.tap()
   await expect(field).toHaveValue('77')
+  await goToSection(page, 'Промокоды')
+  await page.getByRole('button', { name: 'Добавить промокод' }).click()
   await page.getByRole('button', { name: /Действует до/ }).tap()
   await page.keyboard.press('Escape')
-  await page.getByRole('tab', { name: 'Интеграции' }).click()
+  await page.keyboard.press('Escape')
+  await goToSection(page, 'Интеграции')
   const crm = page.getByRole('button', { name: /Учебная CRM/ })
   await crm.press('Enter')
   await expect(crm).toHaveAttribute('aria-expanded', 'true')

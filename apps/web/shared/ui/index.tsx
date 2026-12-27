@@ -4,8 +4,8 @@ import * as Dialog from '@radix-ui/react-dialog'
 import * as Select from '@radix-ui/react-select'
 import * as Tabs from '@radix-ui/react-tabs'
 import * as Popover from '@radix-ui/react-popover'
-import { ChevronDown, Check, X } from 'lucide-react'
-import { useId, useState, type ReactNode, type ComponentProps } from 'react'
+import { ChevronDown, Check, X, Menu as MenuIcon } from 'lucide-react'
+import { useEffect, useId, useState, type ReactNode, type ComponentProps } from 'react'
 export const panelClass = 'min-w-0 border-y border-zinc-200 bg-white p-4 sm:p-5 sm:border-x'
 export const rowClass =
   'flex flex-wrap items-center justify-between gap-3 border-b border-[#ededee] py-3.5 max-[601px]:text-[13px]'
@@ -89,20 +89,41 @@ export function Choice({
   )
 }
 export function Modal({
+  changed = false,
+  saved = false,
   title,
   close,
   children,
 }: {
+  saved?: boolean
+  changed?: boolean
   title: string
   close: () => void
   children: ReactNode
 }) {
+  const [typed, mark] = useState(false)
+  const dirty = !saved && (typed || changed)
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
   const [opener] = useState(() => document.activeElement)
   return (
-    <Dialog.Root open onOpenChange={close}>
+    <Dialog.Root
+      open
+      onOpenChange={(next) => {
+        if (!next && (!dirty || window.confirm('Закрыть без сохранения изменений?'))) close()
+      }}
+    >
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-black/35 motion-safe:transition-opacity starting:opacity-0" />
         <Dialog.Content
+          onChangeCapture={() => mark(true)}
           onCloseAutoFocus={(e) => {
             if (opener instanceof HTMLElement && opener.isConnected) {
               e.preventDefault()
@@ -127,27 +148,82 @@ export function Modal({
     </Dialog.Root>
   )
 }
+export function MenuItem(props: ComponentProps<typeof Button>) {
+  return (
+    <Popover.Close asChild>
+      <Button {...props} />
+    </Popover.Close>
+  )
+}
 export function Menu({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Popover.Root>
       <Popover.Trigger className="flex min-h-11 max-w-full items-center gap-1 text-sm text-[#ad0062] hover:underline [&>svg]:shrink-0">
-        {title}
+        <span className="truncate">{title}</span>
         <ChevronDown size={14} />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content collisionPadding={8} className={popup + ' grid gap-2'} sideOffset={10}>
+        <Popover.Content
+          collisionPadding={8}
+          align="start"
+          className={
+            popup +
+            ' grid w-72 gap-2 max-h-[var(--radix-popover-content-available-height)]! overscroll-contain'
+          }
+          sideOffset={10}
+        >
           {children}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
   )
 }
+export function SectionMenu({ items, value }: { items: [string, string][]; value: string }) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        aria-label="Разделы"
+        className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-zinc-100 lg:hidden"
+      >
+        <MenuIcon aria-hidden size={22} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          collisionPadding={8}
+          sideOffset={4}
+          className={
+            popup +
+            ' w-64 max-h-[var(--radix-popover-content-available-height)]! overscroll-contain'
+          }
+        >
+          <nav aria-label="Разделы">
+            {items.map(([id, label]) => (
+              <Popover.Close key={id} asChild>
+                <a
+                  href={'#' + id}
+                  aria-current={id === value ? 'page' : undefined}
+                  className="flex min-h-11 items-center justify-between rounded-md px-3 font-medium hover:bg-zinc-100 aria-[current=page]:bg-pink-50 aria-[current=page]:text-[#ad0062]"
+                >
+                  {label}
+                  {id === value && <Check size={16} aria-hidden />}
+                </a>
+              </Popover.Close>
+            ))}
+          </nav>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
 export function Navigation({
+  compact = false,
   items,
   value,
   select,
   children,
 }: {
+  compact?: boolean
   items: [string, ReactNode][]
   value: string
   select: (v: string) => void
@@ -157,7 +233,10 @@ export function Navigation({
     <Tabs.Root value={value} onValueChange={select}>
       <Tabs.List
         aria-label="Разделы"
-        className="flex overflow-x-auto gap-3 sm:gap-6 border-b border-[#dedde0]"
+        className={
+          (compact ? 'hidden lg:flex ' : 'flex ') +
+          'flex-wrap gap-x-3 sm:gap-x-6 border-b border-[#dedde0]'
+        }
       >
         {items.map(([id, label]) => (
           <Tabs.Trigger
@@ -172,7 +251,7 @@ export function Navigation({
       <Tabs.Content
         value={value}
         key={value}
-        className="motion-safe:transition-[opacity,translate] motion-safe:duration-200 starting:opacity-0 starting:translate-y-1"
+        className="motion-safe:transition-opacity motion-safe:duration-200 starting:opacity-0"
       >
         {children}
       </Tabs.Content>
@@ -187,12 +266,14 @@ export function Action({
   children,
   disabled = false,
   secondary = false,
+  plain = false,
   confirmation,
 }: {
   run: () => Promise<unknown>
   children: ReactNode
   disabled?: boolean
   secondary?: boolean
+  plain?: boolean
   confirmation?: string
 }) {
   const [error, set] = useState(''),
@@ -201,7 +282,8 @@ export function Action({
     <>
       <Button
         disabled={pending || disabled}
-        variant={secondary ? 'soft' : 'primary'}
+        className={plain ? 'min-w-11 text-[#ad0062]' : ''}
+        variant={plain ? 'plain' : secondary ? 'soft' : 'primary'}
         onClick={async () => {
           if (confirmation && !window.confirm(confirmation)) return
           set('')

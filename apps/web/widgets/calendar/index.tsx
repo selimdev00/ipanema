@@ -34,6 +34,7 @@ export function Schedule({
     currency,
     policy: { interval, flags },
   } = data.business
+  if (site !== 'all' && (!flags.locations || !data.sites.some((s) => s.id === site))) set('all')
   const halls = data.halls.filter((h) => site === 'all' || h.site === site)
   const reservations = data.bookings.map((booking) => {
     const from = minutes(booking.starts, zone)
@@ -253,7 +254,7 @@ export function Schedule({
                       </span>
                       {t}
                       <small className="block text-xs font-normal text-zinc-600">
-                        {b.phone.slice(-4)}
+                        {b.phone?.slice(-4)}
                       </small>
                     </>
                   )}

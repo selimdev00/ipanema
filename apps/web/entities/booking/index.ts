@@ -16,5 +16,11 @@ export type Selection = { hall: string; start: number; booking?: Booking; durati
 
 export type Policy = Omit<TenantPolicy, 'limits'>
 export type Business = Site & { zone: string; currency: string; policy: Policy }
-export type Calendar = { business: Business; halls: Hall[]; sites: Site[]; bookings: Booking[] }
+export type Calendar = {
+  archivedHalls: Pick<Hall, 'id' | 'name' | 'site'>[]
+  business: Business
+  halls: Hall[]
+  sites: Site[]
+  bookings: Booking[]
+}
 export { useCalendar } from './calendar'

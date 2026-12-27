@@ -111,7 +111,9 @@ const { id: offlineId } = await call('subscription', offline)
 await call('change', { biz, id: ids[1], action: 'confirmed' })
 async function delivery(recovered) {
   for (let i = 0; i < 40; i++) {
-    const row = (await call('details', { biz })).events.find((e) => e.subscription === offlineId)
+    const row = (await call('details', { biz, offset: recovered ? 30 : 0 })).events.find(
+      (e) => e.subscription === offlineId,
+    )
     if (recovered ? row?.delivered : row?.exhausted) return row
     await wait(500)
   }
@@ -119,6 +121,11 @@ async function delivery(recovered) {
 }
 const failed = await delivery(false)
 assert.match(failed.error, /503/)
+await call('subscription', { ...offline, id: offlineId, target: 'mock', enabled: false })
+for (let i = 0; i < 32; i++)
+  await call('change', { biz, id: ids[1], action: i % 2 ? 'confirmed' : 'arrived' })
+assert.ok(!(await call('details', { biz })).events.some((e) => e.id === failed.id))
+assert.ok((await call('details', { biz, failed: true })).events.some((e) => e.id === failed.id))
 await call('subscription', { ...offline, id: offlineId, target: 'mock' })
 await call('admin', { biz, action: 'retry', id: failed.id })
 const retried = await delivery(true)

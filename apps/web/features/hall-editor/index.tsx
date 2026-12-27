@@ -36,15 +36,20 @@ export function HallEditor({
 }) {
   const {
     currency,
-    policy: { interval, flags },
+    policy: { flags },
   } = business
+  const initial = hall?.config ?? { days: week, open: 480, close: 1320, base: 1000, rules: [] }
   const [name, N] = useState(hall?.name ?? ''),
     [site, S] = useState(hall?.site ?? sites[0].id),
-    [c, C] = useState<Config>(
-      hall?.config ?? { days: week, open: 480, close: 1320, base: 1000, rules: [] },
-    )
+    [c, C] = useState<Config>(initial)
   return (
-    <Modal title={hall ? 'Настройки зала' : 'Новый зал'} close={close}>
+    <Modal
+      changed={
+        site !== (hall?.site ?? sites[0].id) || JSON.stringify(c) !== JSON.stringify(initial)
+      }
+      title={hall ? 'Настройки зала' : 'Новый зал'}
+      close={close}
+    >
       <SaveForm
         title="Сохранить"
         submit={async () => {
@@ -86,7 +91,7 @@ export function HallEditor({
               <Choice
                 label={k === 'open' ? 'Открытие' : 'Закрытие'}
                 value={String(c[k])}
-                options={times(0, 1440, interval)}
+                options={times(0, 1440, 30)}
                 onChange={(s) => C({ ...c, [k]: +s })}
               />
             </label>
@@ -114,7 +119,7 @@ export function HallEditor({
                     <Choice
                       label={k === 'from' ? 'С' : 'До'}
                       value={String(r[k])}
-                      options={times(0, 1440, interval)}
+                      options={times(0, 1440, 30)}
                       onChange={(s) => patch({ [k]: +s })}
                     />
                   </label>
@@ -126,7 +131,7 @@ export function HallEditor({
                   min={0}
                   required
                   max={1440}
-                  step={interval}
+                  step={30}
                   label="От скольких минут"
                   value={r.min}
                   onChange={(e) => patch({ min: +e.target.value })}

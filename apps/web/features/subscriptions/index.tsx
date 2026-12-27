@@ -11,8 +11,9 @@ import {
   Toggle,
 } from '../../shared/ui'
 import { useState } from 'react'
-import { save } from '../../shared/api'
+import { save, useApi } from '../../shared/api'
 type Subscription = {
+  archived: boolean
   id: string
   name: string
   target: string
@@ -24,6 +25,7 @@ type Subscription = {
   backoff: number
 }
 export type Hooks = {
+  moreEvents: boolean
   settings: { enabled: boolean; secret: string; zone: string }
   targets: string[]
   subscriptions: Subscription[]
@@ -62,7 +64,11 @@ function Editor({
 }) {
   const [target, T] = useState(initial?.target ?? targets[0])
   return (
-    <Modal title={initial ? 'Настройки подписки' : 'Новая подписка'} close={close}>
+    <Modal
+      changed={target !== (initial?.target ?? targets[0])}
+      title={initial ? 'Настройки подписки' : 'Новая подписка'}
+      close={close}
+    >
       <SaveForm
         title="Сохранить подписку"
         submit={async (form) => {
@@ -144,7 +150,15 @@ function Editor({
   )
 }
 export function Subscriptions({ biz, details }: { biz: string; details: Hooks }) {
-  const { settings, targets, subscriptions, events } = details
+  const { settings, targets, subscriptions } = details
+  const [offset, page] = useState(0),
+    [failed, filter] = useState(false)
+  const custom = offset !== 0 || failed
+  const history = useApi<Hooks>('details', { biz, offset, failed }, custom)
+  const result = custom ? history.data : details
+  const events = result?.events ?? []
+  const active = subscriptions.filter((s) => !s.archived)
+  const archived = subscriptions.filter((s) => s.archived)
   const [edit, E] = useState<Subscription | null>()
   return (
     <div className="grid gap-5">
@@ -178,8 +192,8 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
             <p>Нет доступных получателей</p>
           )}
         </div>
-        {!subscriptions.length && <p>Подписок пока нет.</p>}
-        {subscriptions.map((s) => (
+        {!active.length && <p>Подписок пока нет.</p>}
+        {active.map((s) => (
           <div key={s.id} className={rowClass}>
             <div className="min-w-0 wrap-anywhere">
               <strong>{s.name}</strong> · {s.target} · {s.enabled ? 'Активна' : 'Отключена'}
@@ -188,11 +202,40 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
                 <code>{s.secret}</code>
               </Disclosure>
             </div>
-            <Button variant="soft" onClick={() => E(s)}>
-              Изменить
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="soft" onClick={() => E(s)}>
+                Изменить
+              </Button>
+              <Action
+                secondary
+                confirmation={
+                  'Отправить в архив «' + s.name + '»? Доставка остановится. История сохранится.'
+                }
+                run={() => save('archiveSubscription', { biz, id: s.id, archived: true })}
+              >
+                В архив
+              </Action>
+            </div>
           </div>
         ))}
+        {archived.length > 0 && (
+          <Disclosure title={'Архив подписок · ' + archived.length}>
+            <p>После восстановления включите доставку в настройках подписки.</p>
+            {archived.map((s) => (
+              <div key={s.id} className={rowClass}>
+                <strong>
+                  {s.name} · {s.target}
+                </strong>
+                <Action
+                  secondary
+                  run={() => save('archiveSubscription', { biz, id: s.id, archived: false })}
+                >
+                  Восстановить
+                </Action>
+              </div>
+            ))}
+          </Disclosure>
+        )}
         {edit !== undefined && (
           <Editor
             biz={biz}
@@ -204,8 +247,30 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
       </section>
       <section className={panelClass}>
         <h2 className="mb-3 text-lg font-semibold">История доставки</h2>
+        <label className="inline-flex items-center gap-2 min-h-11">
+          <input
+            className="size-5 accent-[#b60068]"
+            type="checkbox"
+            checked={failed}
+            onChange={(e) => {
+              filter(e.target.checked)
+              page(0)
+            }}
+          />
+          Только неудачные доставки
+        </label>
+        {custom && history.error && <p role="alert">{history.error.message}</p>}
+        {custom && history.isLoading && <p role="status">Загружаем историю…</p>}
         {events.length > 0 && <p className="text-stone-600">Часовой пояс · {settings.zone}</p>}
-        {!events.length && <p>Создайте бронь, чтобы увидеть исходящее событие.</p>}
+        {result && !events.length && (
+          <p>
+            {offset
+              ? 'На этой странице больше нет событий.'
+              : failed
+                ? 'Нет неудачных доставок.'
+                : 'Создайте бронь, чтобы увидеть исходящее событие.'}
+          </p>
+        )}
         {events.map((e) => (
           <div key={e.id} className={rowClass}>
             <div className="min-w-0 wrap-anywhere">
@@ -222,11 +287,31 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
                 ))}
               </Disclosure>
             </div>
-            <Action secondary run={() => save('retry', { biz, id: e.id })}>
-              Повторить
-            </Action>
+            {!e.delivered && e.exhausted && (
+              <Action
+                secondary
+                disabled={
+                  !settings.enabled ||
+                  !subscriptions.some((s) => s.id === e.subscription && s.enabled && !s.archived)
+                }
+                run={() => save('retry', { biz, id: e.id })}
+              >
+                Повторить
+              </Action>
+            )}
           </div>
         ))}
+        {(offset > 0 || result?.moreEvents) && (
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button variant="soft" disabled={!offset} onClick={() => page(offset - 30)}>
+              Назад
+            </Button>
+            <span role="status">Страница {1 + offset / 30}</span>
+            <Button variant="soft" disabled={!result?.moreEvents} onClick={() => page(offset + 30)}>
+              Далее
+            </Button>
+          </div>
+        )}
       </section>
     </div>
   )

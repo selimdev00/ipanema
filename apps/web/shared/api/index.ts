@@ -34,6 +34,11 @@ export async function api<T = unknown>(
   }).catch(() => {
     throw Error('Нет связи с сервисом. Проверьте подключение и повторите попытку.')
   })
+  if ((res.status === 401 || res.status === 403) && op === 'calendar' && p.public === false) {
+    client.clear()
+    location.replace('/')
+    throw Error('Войдите снова')
+  }
   if (res.status === 204) return undefined as T
   if (!res.headers.get('content-type')?.includes('application/json'))
     throw Error('Сервис недоступен')

@@ -39,7 +39,7 @@ export async function reserve(
   check(!s.id || s.count === 1, 'Переносите по одной записи')
   check(!(s.promo && s.discount), 'Выберите одну скидку')
   const [h] =
-    await t`select h.*,b.zone,b.policy from halls h join businesses b on b.id=h.biz where h.id=${s.hall} and h.biz=${biz} for share of h,b`
+    await t`select h.*,b.zone,b.policy from halls h join businesses b on b.id=h.biz where h.id=${s.hall} and h.biz=${biz} and not h.archived for share of h,b`
   check(h, 'Зал не найден', 404)
   validSlot(h.policy, s)
   const [old] = s.id
@@ -73,7 +73,7 @@ export async function reserve(
     409,
   )
   check(
-    !old || old.payment === 'unpaid' || old.quote.total === rows[0].quote.total,
+    !old || old.payment !== 'paid' || old.quote.total === rows[0].quote.total,
     'Сумма оплаченной брони изменится. Оформите возврат.',
     409,
   )
@@ -127,7 +127,7 @@ export async function modify(
       refund = action === 'refunded'
     check(b.status !== 'cancelled' || refund, 'Бронь отменена', 409)
     if (paid || refund) {
-      check(paid ? b.payment === 'unpaid' : b.payment === 'paid', 'Проверьте статус оплаты', 409)
+      check(paid ? b.payment !== 'paid' : b.payment === 'paid', 'Проверьте статус оплаты', 409)
       await t`insert into ledger(biz,booking,amount) values(${biz},${b.id},${b.quote.total * (paid ? 1 : -1)})`
     }
     const status = paid || refund ? b.status : action === 'cancel' || many ? 'cancelled' : action

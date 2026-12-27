@@ -58,10 +58,11 @@ export function BookingEditor({
   }
   const validPhone = !phone || /^\+\d{10,15}$/.test(phone)
   const { data, error, isLoading } = useApi<Quote[]>('preview', input, validPhone)
-  const change = async (action: 'payment' | 'refund' | 'cancel' | 'remaining') => {
+  const change = async (action: 'payment' | 'refund' | 'cancel' | 'remaining' | 'status') => {
     await save(action === 'remaining' ? 'cancel' : action, {
       biz,
       id: b?.id,
+      ...(action === 'status' ? { status: b?.status === 'arrived' ? 'confirmed' : 'arrived' } : {}),
       ...(action === 'remaining' ? { scope: 'remaining' } : {}),
     })
     close()
@@ -104,6 +105,18 @@ export function BookingEditor({
   )
   return (
     <Modal
+      saved={!!done}
+      changed={
+        !done &&
+        (hall !== selection.hall ||
+          date !== day ||
+          start !== selection.start ||
+          duration !==
+            (b
+              ? (Date.parse(b.ends) - Date.parse(b.starts)) / 60000
+              : (selection.duration ?? 60)) ||
+          kind !== (b?.quote.discount?.kind ?? 'percent'))
+      }
       title={done ? 'Бронь подтверждена' : b ? 'Управление бронью' : 'Бронирование'}
       close={close}
     >
@@ -127,7 +140,7 @@ export function BookingEditor({
                     {b.payment === 'paid'
                       ? 'Оплачено'
                       : b.payment === 'refunded'
-                        ? 'Возврат'
+                        ? 'Оплата возвращена'
                         : 'Не оплачено'}
                   </>
                 )}
@@ -135,9 +148,16 @@ export function BookingEditor({
                 {b.status === 'arrived' ? 'Пришёл' : 'Подтверждено'}
               </span>
               <div className="flex flex-wrap gap-2">
-                {flags.payments && b.payment !== 'refunded' && (
+                <Action secondary run={() => change('status')}>
+                  {b.status === 'arrived' ? 'Отменить отметку о приходе' : 'Отметить приход'}
+                </Action>
+                {flags.payments && (
                   <Action
-                    confirmation={b.payment === 'paid' ? 'Вернуть оплату за бронь?' : undefined}
+                    confirmation={
+                      b.payment === 'paid'
+                        ? 'Отметить возврат оплаты? После этого можно перенести бронь и отметить оплату заново.'
+                        : undefined
+                    }
                     secondary
                     run={() => change(b.payment === 'paid' ? 'refund' : 'payment')}
                   >

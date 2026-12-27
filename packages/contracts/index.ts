@@ -28,7 +28,21 @@ export const slot = z.object({
 })
 const name = z.string().trim().min(1).max(80)
 export const admin = z.discriminatedUnion('action', [
+  z.object({
+    action: z.enum(['archiveHall', 'archiveSubscription']),
+    id: z.uuid(),
+    archived: z.boolean(),
+  }),
   z.object({ action: z.literal('site'), name }),
+  z.object({ action: z.literal('editSite'), id: z.uuid(), name }),
+  z.object({ action: z.enum(['deleteSite', 'deletePromo']), id: z.uuid() }),
+  z.object({
+    action: z.literal('editPromo'),
+    id: z.uuid(),
+    code: z.string().trim().min(1).max(40),
+    discount,
+    until: calendarDate,
+  }),
   z.object({
     action: z.literal('hall'),
     id: z.uuid().toLowerCase().optional(),
@@ -37,7 +51,7 @@ export const admin = z.discriminatedUnion('action', [
     config,
   }),
   z.object({
-    action: z.literal('promo'),
+    action: z.enum(['promo', 'createPromo']),
     code: z.string().trim().min(1).max(40),
     discount,
     until: calendarDate,

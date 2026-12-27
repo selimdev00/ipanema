@@ -133,6 +133,24 @@ class BusinessResources {
   @Resource('promo') promo(@Current() scope: Scope) {
     return this.service.run(scope)
   }
+  @Resource('editSite') editSite(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('deleteSite') deleteSite(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('editPromo') editPromo(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('deletePromo') deletePromo(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('archiveHall') archiveHall(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('archiveSubscription') archiveSubscription(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
   @Resource('policy') policy(@Current() scope: Scope) {
     return this.service.run(scope)
   }

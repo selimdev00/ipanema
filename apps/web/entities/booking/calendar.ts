@@ -8,11 +8,7 @@ export function useCalendar(biz: string, customer = false) {
   const [selected, setDate] = useState('')
   const [context, setContext] = useState({ biz, zone: 'Europe/Moscow' })
   const date = selected || today(context.zone)
-  const { data, error } = useApi<Calendar>(
-    'calendar',
-    { biz, date, ...(customer ? { public: true } : {}) },
-    !!biz,
-  )
+  const { data, error } = useApi<Calendar>('calendar', { biz, date, public: customer }, !!biz)
   const zone = data?.business.zone
   if (context.biz !== biz || (zone && context.zone !== zone)) {
     setContext({ biz, zone: zone ?? 'Europe/Moscow' })

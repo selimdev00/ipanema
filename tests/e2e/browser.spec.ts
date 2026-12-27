@@ -1,3 +1,4 @@
+import { section as goToSection } from './section'
 import { test, expect } from '@playwright/test'
 for (const width of [1440, 390])
   test('booking ' + width, async ({ page }, testInfo) => {
@@ -16,11 +17,11 @@ for (const width of [1440, 390])
     await reservation.click()
     await expect(page.getByText('Управление бронью')).toBeVisible()
     await page.keyboard.press('Escape')
-    await page.getByText('Залы и тарифы').click()
+    await goToSection(page, 'Залы и тарифы')
     await page.getByText('Добавить зал', { exact: false }).first().click()
     await expect(page.getByText('Новый зал')).toBeVisible()
     await page.keyboard.press('Escape')
-    await page.getByText('Аналитика').click()
+    await goToSection(page, 'Аналитика')
     await expect(page.getByText(/Выручка/)).toBeVisible()
     await page.context().clearCookies()
     await page.goto('/b/11111111-1111-4111-8111-111111111111')
@@ -51,6 +52,9 @@ for (const width of [1440, 390])
       page.once('dialog', (dialog) => dialog.accept())
       await row.getByRole('button', { name: 'Отменить бронь' }).click()
       await expect(row).toContainText('Отменено')
+      const price = await row.locator('span').filter({ hasText: /₽/ }).boundingBox()
+      const status = await row.getByText('Отменено').boundingBox()
+      expect(status!.x - price!.x - price!.width).toBeGreaterThanOrEqual(12)
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,

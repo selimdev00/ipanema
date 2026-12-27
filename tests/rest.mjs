@@ -54,7 +54,7 @@ const room = {
 const { id: hall } = await request('POST', org + '/halls', 201, room)
 await request('PUT', org + '/halls/' + hall, 200, { ...room, name: 'Blue' })
 assert.equal((await get(calendar)).halls[0].name, 'Blue')
-await request('POST', org + '/promotions', 200, {
+const { id: promoId } = await request('POST', org + '/promotions', 200, {
   code: 'TEN',
   until: date,
   discount: { kind: 'percent', value: 10 },
@@ -70,6 +70,14 @@ const sub = {
 }
 const { id: subscription } = await request('POST', org + '/subscriptions', 201, sub)
 await request('PUT', org + '/subscriptions/' + subscription, 200, { ...sub, enabled: false })
+const subscriptionPath = org + '/subscriptions/' + subscription
+await request('PATCH', subscriptionPath, 200, { archived: true })
+await request('PUT', subscriptionPath, 404, sub)
+await request('PATCH', subscriptionPath, 200, { archived: false })
+assert.equal(
+  (await get(org + '/settings')).subscriptions.find((s) => s.id === subscription).enabled,
+  false,
+)
 await request('PUT', org + '/webhook-settings', 200, { enabled: true })
 await request('POST', org + '/events/' + randomUUID() + '/retries', 404)
 const slot = { date, hall, start: 600, duration: 60, promo: 'TEN' }
@@ -103,6 +111,31 @@ await request('PATCH', item, 400, { ...payload, id: randomUUID() })
 await request('PATCH', item, 200, { ...payload, start: 720 })
 await request('PUT', item + '/status', 400, { status: 'paid' })
 await request('PUT', item + '/status', 200, { status: 'arrived' })
+assert.equal((await get(item)).status, 'arrived')
+await request('PUT', item + '/status', 200, { status: 'confirmed' })
+assert.equal((await get(item)).status, 'confirmed')
+const hallPath = org + '/halls/' + hall
+await request('PATCH', hallPath, 409, { archived: true })
+const { id: second } = await request('POST', org + '/halls', 201, { ...room, name: 'Second' })
+const changed = { ...payload, hall: second, promo: '', prices: [100000] }
+const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+const revenue = async () =>
+  Object.fromEntries(
+    (await get(org + '/reports/summary?from=' + yesterday + '&to=' + date)).map((r) => [
+      r.id,
+      Number(r.revenue),
+    ]),
+  )
+await request('POST', item + '/payments', 201)
+await request('PATCH', item, 409, changed)
+await request('POST', item + '/refunds', 201)
+await request('PATCH', item, 200, changed)
+await request('POST', item + '/payments', 201)
+assert.deepEqual(await revenue(), { [hall]: 0, [second]: 100000 })
+await request('PATCH', item, 200, { ...changed, hall })
+await request('POST', item + '/refunds', 201)
+assert.deepEqual(await revenue(), { [hall]: 0, [second]: 0 })
+await request('PATCH', item, 200, payload)
 await request('POST', item + '/payments', 201)
 await request('DELETE', item + '?scope=all', 400)
 await request('DELETE', item, 200)
@@ -122,13 +155,59 @@ for (let i = 0; i < 2; i++)
   await request('POST', org + '/webhook-events', 200, event, eventKey, 'Bearer ' + settings.secret)
 await request('DELETE', bookings + '/' + ids[1] + '?scope=remaining', 200)
 assert.ok((await get('/me/bookings')).every((b) => b.status === 'cancelled'))
-const { events } = await get(org + '/settings')
+const branch = org + '/locations/' + site
+await request('DELETE', branch, 409)
+await request('PUT', branch, 200, { name: 'Main' })
+const other = (await get(calendar)).sites.find((s) => s.id !== site)
+assert.equal((await get(calendar)).sites.find((s) => s.id === site).name, 'Main')
+await request('PUT', hallPath, 409, { ...room, site: other.id })
+await request('PUT', org + '/halls/' + second, 409, { ...room, site: other.id })
+await request('PATCH', hallPath, 200, { archived: true })
+assert.equal((await get(calendar)).archivedHalls[0].id, hall)
+assert.ok(!(await get(calendar + '&public=true')).halls.some((h) => h.id === hall))
+await request('POST', bookings, 404, payload)
+await request('PATCH', hallPath, 200, { archived: false })
+assert.ok((await get(calendar)).halls.some((h) => h.id === hall))
+await request('DELETE', org + '/locations/' + other.id, 200)
+await request('DELETE', org + '/locations/' + other.id, 404)
+await request('DELETE', branch, 409)
+const promoPath = org + '/promotions/' + promoId
+const replacement = { code: 'new', until: date, discount: { kind: 'fixed', value: 100 } }
+await request('PUT', promoPath, 200, replacement)
+await request('POST', org + '/promotions', 409, replacement)
+assert.equal((await get(org + '/settings')).promos[0].code, 'NEW')
+await request('DELETE', promoPath, 200)
+assert.equal((await get(org + '/settings')).promos.length, 0)
+assert.equal((await get(item)).quote.total, 90000)
+await request('PUT', promoPath, 404, replacement)
+const bulk = await request('POST', bookings, 201, {
+  ...changed,
+  count: 16,
+  prices: Array(16).fill(100000),
+})
+await request('DELETE', bookings + '/' + bulk.ids[0] + '?scope=remaining', 200)
+const { events, moreEvents } = await get(org + '/settings')
+assert.equal(moreEvents, true)
+assert.equal(events.length, 30)
+const next = await get(org + '/settings?offset=30')
+assert.ok(next.events.length > 0 && next.events.every((e) => !events.some((f) => e.id === f.id)))
+await get(org + '/settings?failed=bad', 400)
+assert.ok(
+  (await get(org + '/settings?failed=true')).events.every((e) => e.exhausted && !e.delivered),
+)
 await request('POST', org + '/events/' + events[0].id + '/retries', 202)
 await login('+75' + Date.now().toString().slice(-9))
+await get(calendar + '&public=false', 403)
+await request('PATCH', hallPath, 403, { archived: true })
+await request('PATCH', subscriptionPath, 403, { archived: true })
 await get(org + '/settings', 403)
 await request('PUT', org + '/policy', 403, { zone, currency, policy })
+await request('DELETE', branch, 403)
+await request('PUT', promoPath, 403, replacement)
 await get(item, 404)
 await request('DELETE', item, 403)
 await request('DELETE', '/session', 204)
+await get(calendar + '&public=false', 401)
+await get(calendar + '&public=true')
 await get('/me/bookings', 401)
 console.log('REST v2 session, tenant boundaries, bookings, settings, SSE and CRM passed')

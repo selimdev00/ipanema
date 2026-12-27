@@ -36,6 +36,18 @@ const query = {
       .transform((v) => v === 'true')
       .optional(),
   }),
+  details: z.strictObject({
+    offset: z
+      .string()
+      .regex(/^\d+$/)
+      .transform(Number)
+      .pipe(z.int().min(0).max(2147483647))
+      .optional(),
+    failed: z
+      .enum(['true', 'false'])
+      .transform((v) => v === 'true')
+      .optional(),
+  }),
   report: z.strictObject({ from: z.string(), to: z.string() }),
   mine: z.strictObject({ offset: z.string().regex(/^\d+$/).transform(Number).optional() }),
   cancel: z.strictObject({ scope: z.enum(['single', 'remaining']).optional() }),
@@ -49,7 +61,11 @@ export function requestData(
   const [method, path, op, , action] = routes[name]
   const params = fields.parse(req.params)
   const q =
-    name === 'calendar' || name === 'report' || name === 'mine' || name === 'cancel'
+    name === 'details' ||
+    name === 'calendar' ||
+    name === 'report' ||
+    name === 'mine' ||
+    name === 'cancel'
       ? query[name].parse(req.query)
       : z.strictObject({}).parse(req.query)
   const noBody = method === 'GET' || method === 'DELETE'

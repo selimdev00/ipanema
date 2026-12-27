@@ -2,7 +2,8 @@ import { Admin } from '../pages/admin'
 import { Customer } from '../pages/customer'
 import { useSession, demo } from '../entities/session'
 import { api } from '../shared/api'
-import { Action, Menu } from '../shared/ui'
+import { LogOut } from 'lucide-react'
+import { Action } from '../shared/ui'
 import 'tailwindcss/index.css'
 export function App() {
   const { data } = useSession(),
@@ -16,7 +17,7 @@ export function App() {
         К содержанию
       </a>
       <header className="border-b border-zinc-200 bg-white">
-        <div className="flex items-center justify-between gap-3 max-w-[1480px] px-4 md:px-10 mx-auto h-16 md:h-20">
+        <div className="flex items-center justify-between gap-2 max-w-[1480px] px-4 md:px-10 mx-auto min-h-16 py-2 md:min-h-20">
           <a
             translate="no"
             aria-label="Ipanema"
@@ -31,16 +32,19 @@ export function App() {
             </span>
           </a>
           {data?.phone ? (
-            <Menu title={data.phone}>
+            <div className="flex items-center gap-1 sm:gap-3">
+              <span className="text-xs text-zinc-600 tabular-nums sm:text-sm">{data.phone}</span>
               <Action
+                plain
                 run={async () => {
                   await api('logout')
                   location.reload()
                 }}
               >
-                Выйти
+                <LogOut aria-hidden size={17} />
+                <span className="max-[400px]:sr-only">Выйти</span>
               </Action>
-            </Menu>
+            </div>
           ) : (
             <a className="text-end font-medium text-[#ad0062]" href={biz ? '/' : '/b/' + demo}>
               {biz ? 'Для студий' : 'Забронировать зал ↗'}
