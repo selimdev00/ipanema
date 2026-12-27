@@ -6,7 +6,22 @@ services:
   migrate:
     <<: *release
     build: !reset null
-  api: *release
+  api:
+    <<: *release
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - --input-type=module
+        - -e
+        - |
+          import { hostname } from 'node:os'
+          const response = await fetch('http://127.0.0.1:3000/health')
+          if (!response.ok || (await response.json()).instance !== hostname()) process.exit(1)
+      interval: 5s
+      timeout: 4s
+      retries: 6
+      start_period: 15s
   mock: *release
   worker:
     <<: *release
