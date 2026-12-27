@@ -39,7 +39,9 @@ jobs:
         with:
           persist-credentials: false
       - id: name
-        run: echo "tag=ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+        run: |
+          repo=$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          echo "tag=ghcr.io/$repo:$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -68,6 +70,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITOPS_PR_TOKEN }}
           IMAGE: ${{ needs.publish.outputs.image }}
         run: |
+          repo=$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          expected="ghcr.io/$repo:$GITHUB_REF_NAME"
+          [[ $IMAGE == "$expected@"* && ${IMAGE#*@} =~ ^sha256:[0-9a-f]{64}$ ]]
           branch="release/$GITHUB_REF_NAME-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git switch -c "$branch"
           printf '%s\n' "$IMAGE" > gitops/image
