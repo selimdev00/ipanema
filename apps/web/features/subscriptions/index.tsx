@@ -156,6 +156,7 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
           </div>
           <Action
             secondary
+            confirmation={settings.enabled ? 'Отключить доставку для всех подписок?' : undefined}
             run={() => save('admin', { action: 'hooks', biz, enabled: !settings.enabled })}
           >
             {settings.enabled ? 'Отключить интеграцию' : 'Включить интеграцию'}

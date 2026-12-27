@@ -8,6 +8,7 @@ import {
   Choice,
   Menu,
   Navigation,
+  SaveForm,
 } from '../../shared/ui'
 import { PolicyEditor, type SettingsData } from '../../features/policy'
 import { Subscriptions, type Hooks } from '../../features/subscriptions'
@@ -34,12 +35,11 @@ const tabs: [string, string][] = [
 ]
 export function Admin() {
   const { data: me, isLoading, error } = useSession()
-  const [name, N] = useState(''),
-    [org, O] = useState(''),
+  const [org, O] = useState(''),
     [selectedTab, T] = useState('day'),
     [edit, E] = useState<Hall | null>()
   const biz = org || me?.businesses[0]?.id || ''
-  const { data, error: err, date, pick: D } = useCalendar(biz)
+  const { data, error: err, pending, date, pick: D } = useCalendar(biz)
   const flags = data?.business.policy.flags
   const items = tabs.filter(([id]) =>
     id === 'report' ? flags?.analytics : id === 'events' ? flags?.hooks : true,
@@ -48,13 +48,13 @@ export function Admin() {
   const tab = items.some(([id]) => id === selectedTab) ? selectedTab : 'day'
   if (flags && tab !== selectedTab) T(tab)
 
-  const { data: details, error: detailsError } = useApi<Details>(
-    'details',
-    { biz },
-    !!biz && ['settings', 'report', 'events'].includes(tab),
-  )
+  const {
+    data: details,
+    isLoading: loadingDetails,
+    error: detailsError,
+  } = useApi<Details>('details', { biz }, !!biz && ['settings', 'report', 'events'].includes(tab))
   if (error || err) return <p role="alert">{(error || err)?.message}</p>
-  if (isLoading) return <p>Загрузка…</p>
+  if (isLoading || (biz && !data)) return <p role="status">Загрузка…</p>
   if (!me?.phone)
     return (
       <section className={panelClass + ' mx-auto mt-[8vh] max-w-md'}>
@@ -66,28 +66,36 @@ export function Admin() {
       </section>
     )
   const create = (
-    <div className="grid gap-3">
-      <Field label="Название компании" value={name} onChange={(e) => N(e.target.value)} />
-      <Action
-        run={async () => {
-          const r = await api<{ id: string }>('create', { name })
-          await client.invalidateQueries()
-          D('')
-          O(r.id)
-          T('rooms')
-          N('')
-        }}
-      >
-        Создать компанию
-      </Action>
-    </div>
+    <SaveForm
+      title="Создать компанию"
+      submit={async (form) => {
+        const name = String(form.get('company')).trim()
+        if (!name) throw Error('Введите название компании')
+        const r = await api<{ id: string }>('create', { name })
+        await client.invalidateQueries()
+        D('')
+        O(r.id)
+        T('rooms')
+      }}
+    >
+      <Field name="company" required maxLength={80} label="Название компании" />
+    </SaveForm>
   )
-  if (!biz) return <section className={panelClass}>{create}</section>
+  if (!biz)
+    return (
+      <section className={panelClass + ' mx-auto mt-10 max-w-md'}>
+        <h1 className="text-2xl font-semibold">Новая студия</h1>
+        <p className="my-4">
+          Укажите название компании. Затем добавьте первый зал, часы работы и тариф.
+        </p>
+        {create}
+      </section>
+    )
   const link = '/b/' + biz
   return (
     <>
       <div className="flex flex-wrap gap-x-4 items-center justify-between mb-2">
-        <Menu title={data?.business.name ?? 'Компания'}>
+        <Menu key={biz} title={data?.business.name ?? 'Компания'}>
           {me.businesses.map((b) => (
             <Button
               key={b.id}
@@ -106,6 +114,7 @@ export function Admin() {
         </a>
       </div>
       <Navigation items={items} value={tab} select={T}>
+        {loadingDetails && <p role="status">Загружаем данные…</p>}
         {detailsError && <p role="alert">{detailsError.message}</p>}
         <h1 className="mb-6 mt-5 text-3xl font-semibold tracking-tight leading-[1.13] first-letter:uppercase md:text-4xl md:leading-[1.13]">
           {tab === 'day'
@@ -123,6 +132,7 @@ export function Admin() {
             biz={biz}
             data={data}
             date={date}
+            pending={pending}
             pick={D}
             staff
           />
@@ -199,17 +209,22 @@ function Settings({ biz, data, details }: Props) {
           {data.sites.map((s) => (
             <p key={s.id}>{s.name}</p>
           ))}
-          <div className="grid gap-3 mt-4">
-            <Field label="Новый филиал" value={name} onChange={(e) => N(e.target.value)} />
-            <Action
-              run={async () => {
-                await save('admin', { biz, action: 'site', name })
-                N('')
-              }}
-            >
-              Добавить
-            </Action>
-          </div>
+          <SaveForm
+            title="Добавить"
+            submit={async () => {
+              if (!name.trim()) throw Error('Введите название филиала')
+              await save('admin', { biz, action: 'site', name })
+              N('')
+            }}
+          >
+            <Field
+              label="Новый филиал"
+              required
+              maxLength={80}
+              value={name}
+              onChange={(e) => N(e.target.value)}
+            />
+          </SaveForm>
         </section>
       )}
       {data.business.policy.flags.discounts && (
@@ -222,44 +237,50 @@ function Settings({ biz, data, details }: Props) {
               {formatDay(p.until)}
             </p>
           ))}
-          <div className="grid gap-3 mt-4">
-            <Field label="Код" value={code} onChange={(e) => C(e.target.value)} />
+          <SaveForm
+            title="Сохранить"
+            submit={async () => {
+              if (!code.trim()) throw Error('Введите промокод')
+              await save('admin', { biz, action: 'promo', code, discount: { kind, value }, until })
+              C('')
+            }}
+          >
+            <Field
+              label="Код"
+              required
+              spellCheck={false}
+              maxLength={40}
+              value={code}
+              onChange={(e) => C(e.target.value)}
+            />
             <Field
               type="number"
               label="Скидка"
+              required
+              min={1}
+              max={kind === 'percent' ? 100 : 100000}
               value={value}
               onChange={(e) => V(+e.target.value)}
             />
-            <Choice
-              label="Единицы"
-              value={kind}
-              onChange={K}
-              options={[
-                ['percent', '%'],
-                ['fixed', unit(data.business.currency)],
-              ]}
-            />
+            <label className="grid gap-1">
+              Единицы
+              <Choice
+                label="Единицы"
+                value={kind}
+                onChange={K}
+                options={[
+                  ['percent', '%'],
+                  ['fixed', unit(data.business.currency)],
+                ]}
+              />
+            </label>
             <DatePicker
               label="Действует до"
               value={until}
               today={today(data.business.zone)}
               onChange={U}
             />
-            <Action
-              run={async () => {
-                await save('admin', {
-                  biz,
-                  action: 'promo',
-                  code,
-                  discount: { kind, value },
-                  until,
-                })
-                C('')
-              }}
-            >
-              Сохранить
-            </Action>
-          </div>
+          </SaveForm>
         </section>
       )}
     </div>
@@ -286,7 +307,7 @@ function Report({ biz, data, details }: Props) {
   const total = (k: 'used' | 'available' | 'revenue') => rows.reduce((n, r) => n + Number(r[k]), 0)
   return (
     <section className={panelClass}>
-      <div className="mb-5 grid items-end gap-3 min-[370px]:grid-cols-2 md:grid-cols-[10rem_10rem_minmax(0,1fr)_minmax(0,1fr)] max-w-4xl">
+      <div className="mb-5 grid items-end gap-3 min-[370px]:grid-cols-2 md:grid-cols-[9.5rem_9.5rem_minmax(0,1fr)_minmax(0,1fr)] lg:grid-cols-[10rem_10rem_minmax(0,1fr)_minmax(0,1fr)] max-w-4xl">
         <DatePicker label="С" value={from} today={today(data.business.zone)} onChange={F} />
         <DatePicker label="По" value={to} today={today(data.business.zone)} onChange={T} />
         {data.business.policy.flags.locations && (
@@ -344,16 +365,23 @@ function Report({ biz, data, details }: Props) {
         details.refunds.map((b) => (
           <div className={rowClass} key={b.id}>
             Возврат · {b.phone} · {money(b.quote.total, data.business.currency)}
-            <Action run={() => save('change', { biz, id: b.id, action: 'refunded' })}>
+            <Action
+              confirmation="Подтвердить возврат оплаты?"
+              run={() => save('change', { biz, id: b.id, action: 'refunded' })}
+            >
               Отметить возврат
             </Action>
           </div>
         ))}
       {rows.map((r) => (
-        <div className={rowClass} key={r.id}>
+        <div
+          className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(2rem,1fr)_3rem] items-center gap-2 border-b border-zinc-100 py-3 text-right max-sm:text-xs [&>b]:text-left [&>meter]:w-full"
+          key={r.id}
+        >
           <b>{r.name}</b>
           <span>{money(+r.revenue, data.business.currency)}</span>
           <meter
+            className="h-2 appearance-none rounded-full bg-zinc-100 [&::-webkit-meter-bar]:border-0 [&::-webkit-meter-bar]:bg-zinc-100 [&::-webkit-meter-optimum-value]:bg-[#b60068] [&::-moz-meter-bar]:bg-[#b60068]"
             aria-label={'Загрузка · ' + r.name}
             min={0}
             max={+r.available || 1}

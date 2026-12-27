@@ -12,6 +12,8 @@ export async function api<T = unknown>(
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
     body: JSON.stringify(p),
+  }).catch(() => {
+    throw Error('Нет связи с сервисом. Проверьте подключение и повторите попытку.')
   })
   if (!res.headers.get('content-type')?.includes('application/json'))
     throw Error('Сервис недоступен')

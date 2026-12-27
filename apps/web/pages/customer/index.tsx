@@ -1,4 +1,4 @@
-import { rowClass, panelClass, Action, Navigation, Button } from '../../shared/ui'
+import { formatDay, rowClass, panelClass, Action, Navigation, Button } from '../../shared/ui'
 import { useState } from 'react'
 import { useApi, save } from '../../shared/api'
 import { useSession } from '../../entities/session'
@@ -11,7 +11,7 @@ export function Customer({ biz }: { biz: string }) {
   const [tab, T] = useState('book'),
     [offset, O] = useState(0)
   const { data: me } = useSession()
-  const { data, error, date, pick: D } = useCalendar(biz, true)
+  const { data, error, pending, date, pick: D } = useCalendar(biz, true)
   const mine = useApi<
     (Booking & {
       name: string
@@ -36,6 +36,7 @@ export function Customer({ biz }: { biz: string }) {
         ]}
       >
         <div className="mt-5">
+          {pending && !data && <p role="status">Загружаем расписание…</p>}
           {error && <p role="alert">{error.message}</p>}
           {tab === 'book' && data && (
             <>
@@ -47,6 +48,7 @@ export function Customer({ biz }: { biz: string }) {
                 key={JSON.stringify(data.business.policy)}
                 biz={biz}
                 date={date}
+                pending={pending}
                 pick={D}
                 data={data}
               />
@@ -54,12 +56,14 @@ export function Customer({ biz }: { biz: string }) {
           )}
           {tab === 'mine' &&
             (!me?.phone ? (
-              <section className={panelClass}>
+              <section className={panelClass + ' max-w-md'}>
+                <h2 className="mb-4 text-lg font-semibold">Войдите, чтобы увидеть брони</h2>
                 <Auth customer />
               </section>
             ) : (
               <section className={panelClass}>
-                {mine.error?.message}
+                {mine.isLoading && <p role="status">Загружаем брони…</p>}
+                {mine.error && <p role="alert">{mine.error.message}</p>}
                 {mine.data?.length === 0 && 'Броней нет'}
                 {mine.data?.map((b) => (
                   <div key={b.id} data-testid="customer-booking" className={rowClass}>
@@ -72,7 +76,9 @@ export function Customer({ biz }: { biz: string }) {
                       {b.name}
                     </strong>
                     <span>
-                      {localTime(b.zone, new Date(b.starts))} · {b.zone}
+                      {formatDay(localTime(b.zone, new Date(b.starts)).slice(0, 10))} ·{' '}
+                      {localTime(b.zone, new Date(b.starts)).slice(11)}–
+                      {localTime(b.zone, new Date(b.ends)).slice(11)} · {b.zone}
                     </span>
                     {money(b.quote.total, b.currency)}
                     {b.status === 'cancelled' ? (
@@ -80,6 +86,7 @@ export function Customer({ biz }: { biz: string }) {
                     ) : Date.parse(b.starts) - b.cancelHours * 3600000 > Date.now() ? (
                       <Action
                         secondary
+                        confirmation="Отменить эту бронь?"
                         run={() => save('change', { biz: b.biz, action: 'cancel', id: b.id })}
                       >
                         Отменить бронь

@@ -61,7 +61,7 @@ export function Choice({
         aria-label={label}
         className={
           control +
-          ' flex items-center justify-between gap-2 [label_&]:w-full [&>span]:truncate [&>svg]:shrink-0'
+          ' flex items-center justify-between gap-2 max-lg:px-2 [label_&]:w-full [&>span]:truncate [&>svg]:shrink-0'
         }
       >
         <Select.Value placeholder={label} />
@@ -74,7 +74,7 @@ export function Choice({
               <Select.Item
                 key={id}
                 value={id}
-                className="flex items-center justify-between gap-3 p-2 min-h-10 rounded-md data-highlighted:bg-[#fce5f2] data-highlighted:outline-none"
+                className="flex items-center justify-between gap-3 p-2 min-h-11 rounded-md data-highlighted:bg-[#fce5f2] data-highlighted:outline-none"
               >
                 <Select.ItemText>{text}</Select.ItemText>
                 <Select.ItemIndicator>
@@ -130,7 +130,7 @@ export function Modal({
 export function Menu({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Popover.Root>
-      <Popover.Trigger className="flex min-h-10 max-w-full items-center gap-1 text-sm text-[#ad0062] hover:underline [&>svg]:shrink-0">
+      <Popover.Trigger className="flex min-h-11 max-w-full items-center gap-1 text-sm text-[#ad0062] hover:underline [&>svg]:shrink-0">
         {title}
         <ChevronDown size={14} />
       </Popover.Trigger>
@@ -161,7 +161,7 @@ export function Navigation({
       >
         {items.map(([id, label]) => (
           <Tabs.Trigger
-            className="whitespace-nowrap px-1.5 relative motion-safe:transition-colors after:absolute after:h-[3px] after:inset-x-0 after:-bottom-[3px] after:bg-[#ff0096] after:scale-x-0 data-[state=active]:after:scale-x-100 motion-safe:after:transition-transform motion-safe:after:duration-200 hover:text-[#ac0062] focus-visible:outline-offset-[-4px]! border-b-3 border-transparent py-2.5 text-[#555960] data-[state=active]:text-[#ac0062] font-medium"
+            className="whitespace-nowrap px-1.5 relative motion-safe:transition-colors after:absolute after:h-[3px] after:inset-x-0 after:-bottom-[3px] after:bg-[#ff0096] after:scale-x-0 data-[state=active]:after:scale-x-100 motion-safe:after:transition-transform motion-safe:after:duration-200 hover:text-[#ac0062] focus-visible:outline-offset-[-3px]! focus-visible:outline-2! border-b-3 border-transparent py-2.5 text-[#555960] data-[state=active]:text-[#ac0062] font-medium"
             value={id}
             key={id}
           >
@@ -179,16 +179,21 @@ export function Navigation({
     </Tabs.Root>
   )
 }
+function focusError(node: HTMLParagraphElement | null) {
+  node?.focus()
+}
 export function Action({
   run,
   children,
   disabled = false,
   secondary = false,
+  confirmation,
 }: {
   run: () => Promise<unknown>
   children: ReactNode
   disabled?: boolean
   secondary?: boolean
+  confirmation?: string
 }) {
   const [error, set] = useState(''),
     [pending, wait] = useState(false)
@@ -198,6 +203,7 @@ export function Action({
         disabled={pending || disabled}
         variant={secondary ? 'soft' : 'primary'}
         onClick={async () => {
+          if (confirmation && !window.confirm(confirmation)) return
           set('')
           wait(true)
           try {
@@ -211,7 +217,11 @@ export function Action({
       >
         {pending ? 'Сохраняем…' : children}
       </Button>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" tabIndex={-1} ref={focusError}>
+          {error}
+        </p>
+      )}
     </>
   )
 }
@@ -244,8 +254,12 @@ export function SaveForm({
       }}
     >
       {children}
-      {error && <p role="alert">{error}</p>}
-      <Button type="submit" variant="primary" className="justify-self-start" disabled={pending}>
+      {error && (
+        <p role="alert" tabIndex={-1} ref={focusError}>
+          {error}
+        </p>
+      )}
+      <Button type="submit" variant="primary" className="sm:justify-self-start" disabled={pending}>
         {pending ? 'Сохраняем…' : title}
       </Button>
     </form>
@@ -263,7 +277,7 @@ export function Toggle({
   value?: string
 }) {
   return (
-    <label className="flex items-center gap-2 min-h-9 cursor-pointer">
+    <label className="flex items-center gap-2 min-h-11 cursor-pointer">
       <input
         className="size-5 shrink-0 min-h-0 accent-[#b60068]"
         type="checkbox"

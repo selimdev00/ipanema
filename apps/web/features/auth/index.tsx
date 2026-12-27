@@ -1,18 +1,31 @@
-import { useState } from 'react'
-import { Action, Field } from '../../shared/ui'
+import { SaveForm, Field } from '../../shared/ui'
 import { save } from '../../shared/api'
 export function Auth({ customer = false }: { customer?: boolean }) {
-  const [phone, set] = useState(customer ? '+79990000002' : '+79990000001'),
-    [code, enter] = useState('0000')
   return (
-    <div className="grid gap-4">
-      <Field label="Телефон" type="tel" value={phone} onChange={(e) => set(e.target.value)} />
+    <SaveForm
+      title="Войти"
+      submit={(form) => save('login', { phone: form.get('phone'), code: form.get('code') })}
+    >
+      <Field
+        label="Телефон"
+        type="tel"
+        name="phone"
+        autoComplete="tel"
+        required
+        pattern="[+][0-9]{10,15}"
+        title="Введите + и от 10 до 15 цифр"
+        defaultValue={customer ? '+79990000002' : '+79990000001'}
+      />
       <Field
         label="Код из СМС · в демо 0000"
-        value={code}
-        onChange={(e) => enter(e.target.value)}
+        name="code"
+        autoComplete="one-time-code"
+        inputMode="numeric"
+        required
+        pattern="[0-9]{4}"
+        title="Введите четыре цифры"
+        defaultValue="0000"
       />
-      <Action run={() => save('login', { phone, code })}>Войти</Action>
-    </div>
+    </SaveForm>
   )
 }

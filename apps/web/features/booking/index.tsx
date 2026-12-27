@@ -56,13 +56,48 @@ export function BookingEditor({
     id: b?.id,
     discount: off ? { kind, value: off } : undefined,
   }
-  const { data, error } = useApi<Quote[]>('preview', input, !phone || /^\+\d{10,15}$/.test(phone))
+  const validPhone = !phone || /^\+\d{10,15}$/.test(phone)
+  const { data, error, isLoading } = useApi<Quote[]>('preview', input, validPhone)
   const change = async (action: string) => {
     await save('change', { biz, id: b?.id, action })
     close()
   }
   const conflicts = data?.filter((x) => x.busy)
-  const [done, finish] = useState(false)
+  const [done, finish] = useState<ReactNode>()
+  const summary = data && (
+    <div
+      role="status"
+      className="grid gap-2 border-y border-zinc-200 py-3 motion-safe:transition-opacity starting:opacity-0"
+    >
+      <strong>
+        {halls.find((h) => h.id === hall)?.name} · {clock(start)}–{clock(start + duration)}
+      </strong>
+      <div className="max-h-40 overflow-auto">
+        {data.map((x) => (
+          <div key={x.date} className="flex justify-between gap-2 py-1">
+            <span>{formatDay(x.date)}</span>
+            <strong className={x.busy ? 'text-red-800' : ''}>
+              {x.busy ? 'Уже занято' : money(x.quote.total, currency)}
+            </strong>
+          </div>
+        ))}
+      </div>
+      {conflicts?.length ? (
+        <p>Выберите другое время или зал.</p>
+      ) : (
+        count > 1 && (
+          <strong>
+            Всего за серию ·{' '}
+            {money(
+              data.reduce((s, x) => s + x.quote.total, 0),
+              currency,
+            )}
+          </strong>
+        )
+      )}
+      <p className="text-xs text-zinc-600">Часовой пояс · {zone}</p>
+    </div>
+  )
   return (
     <Modal
       title={done ? 'Бронь подтверждена' : b ? 'Управление бронью' : 'Бронирование'}
@@ -70,10 +105,7 @@ export function BookingEditor({
     >
       {done ? (
         <>
-          <p>
-            {halls.find((h) => h.id === hall)?.name} · {formatDay(date)} · {clock(start)}–
-            {clock(start + duration)}
-          </p>
+          {done}
           <Action run={async () => close()}>Готово</Action>
         </>
       ) : (
@@ -100,27 +132,38 @@ export function BookingEditor({
               </span>
               <div className="flex flex-wrap gap-2">
                 {flags.payments && b.payment !== 'refunded' && (
-                  <Action secondary run={() => change(b.payment === 'paid' ? 'refunded' : 'paid')}>
+                  <Action
+                    confirmation={b.payment === 'paid' ? 'Вернуть оплату за бронь?' : undefined}
+                    secondary
+                    run={() => change(b.payment === 'paid' ? 'refunded' : 'paid')}
+                  >
                     {b.payment === 'paid' ? 'Вернуть оплату' : 'Отметить оплату'}
                   </Action>
                 )}
-                <Action secondary run={() => change('cancel')}>
+                <Action confirmation="Отменить эту бронь?" secondary run={() => change('cancel')}>
                   Отменить бронь
                 </Action>
                 {flags.series && b.series && (
-                  <Action secondary run={() => change('remaining')}>
+                  <Action
+                    confirmation="Отменить эту и все следующие брони серии?"
+                    secondary
+                    run={() => change('remaining')}
+                  >
                     Отменить эту и следующие
                   </Action>
                 )}
               </div>
             </div>
           )}
-          <Choice
-            label="Зал"
-            options={halls.map((h) => [h.id, h.name])}
-            value={hall}
-            onChange={setHall}
-          />
+          <label className="grid gap-1 min-w-0">
+            Зал
+            <Choice
+              label="Зал"
+              options={halls.map((h) => [h.id, h.name])}
+              value={hall}
+              onChange={setHall}
+            />
+          </label>
           <DatePicker label="Дата" value={date} today={today(zone)} onChange={setDate} />
           <div className="grid grid-cols-2 gap-3">
             <label className="min-w-0">
@@ -146,10 +189,15 @@ export function BookingEditor({
             <>
               <Field
                 label="Телефон клиента · пусто для себя"
+                type="tel"
                 placeholder="+79990000002"
+                aria-invalid={!validPhone}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
+              {!validPhone && (
+                <p role="alert">Введите + и от 10 до 15 цифр или оставьте поле пустым.</p>
+              )}
               {flags.series && maxCount > 1 && (
                 <Field
                   label={'Число броней · интервал в неделях — ' + repeatWeeks}
@@ -183,34 +231,23 @@ export function BookingEditor({
             </div>
           )}
           {flags.discounts && (
-            <Field label="Промокод" value={promo} onChange={(e) => setPromo(e.target.value)} />
+            <Field
+              label="Промокод"
+              spellCheck={false}
+              maxLength={40}
+              value={promo}
+              onChange={(e) => setPromo(e.target.value)}
+            />
           )}
-          <p>
-            Время · {zone}.{' '}
-            {!staff &&
-              (cancelHours
-                ? 'Отмена не позднее чем за ' + cancelHours + ' ч до начала.'
-                : 'Отменить можно до начала аренды.')}
-          </p>
+          {isLoading && <p role="status">Проверяем время и цену…</p>}
           {error && <p role="alert">{error.message}</p>}
-          {data && (
-            <div>
-              {data.map((x) => (
-                <div key={x.date} className="flex justify-between">
-                  <span>{formatDay(x.date)}</span>
-                  <strong>{x.busy ? 'Уже занято' : money(x.quote.total, currency)}</strong>
-                </div>
-              ))}
-              {count > 1 && (
-                <b>
-                  Всего{' '}
-                  {money(
-                    data.reduce((s, x) => s + x.quote.total, 0),
-                    currency,
-                  )}
-                </b>
-              )}
-            </div>
+          {summary}
+          {!staff && (
+            <p className="text-zinc-600">
+              {cancelHours
+                ? 'Отмена не позднее чем за ' + cancelHours + ' ч до начала.'
+                : 'Отменить можно до начала аренды.'}
+            </p>
           )}
           {!me?.phone ? (
             login
@@ -220,7 +257,7 @@ export function BookingEditor({
               run={async () => {
                 try {
                   await save('book', { ...input, prices: data?.map((x) => x.quote.total) })
-                  finish(true)
+                  finish(summary)
                 } catch (e) {
                   await client.invalidateQueries()
                   throw e
