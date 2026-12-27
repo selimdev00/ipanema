@@ -28,20 +28,17 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Start clean demo stack
+      - name: GitOps regression checks
+        run: |
+          shellcheck gitops/*.sh
+          python3 gitops/test_rollout.py
+      - name: Exercise the rollout with the local build
         run: |
           sh ops/init.sh
           bash gitops/reconcile.sh --check
           docker compose build migrate
-          docker compose up -d --no-build cache broker
-      - name: Wait for Redis and RabbitMQ using the worker credentials
-        timeout-minutes: 3
-        run: |
-          docker compose run --rm --no-deps -T worker node --input-type=module < gitops/wait-for-services.mjs
-      - name: Start application services
-        run: |
-          docker compose up -d --no-build proxy worker mock
-          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8086/health
+          bash gitops/reconcile.sh --ci
+      - run: node tests/lifecycle.mjs
       - run: npm run e2e
       - name: Tenant isolation, SSE and webhook delivery
         run: node tests/tenant.mjs

@@ -1,8 +1,14 @@
 x-release: &release
   image: ${IPANEMA_IMAGE:?missing release}
-  pull_policy: missing
+  pull_policy: never
 
 services:
+  cache:
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
   migrate:
     <<: *release
     build: !reset null
@@ -22,9 +28,31 @@ services:
       timeout: 4s
       retries: 6
       start_period: 15s
-  mock: *release
+  mock:
+    <<: *release
+    healthcheck:
+      # An unsigned request must reach the database and be rejected before insertion.
+      test:
+        - CMD
+        - node
+        - --input-type=module
+        - -e
+        - |
+          const id = '00000000-0000-0000-0000-000000000000'
+          const response = await fetch('http://127.0.0.1:3000/probe', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ biz: id, subscription: id }),
+          })
+          if (response.status !== 401) process.exit(1)
+      interval: 5s
+      timeout: 4s
+      retries: 6
+      start_period: 15s
   worker:
     <<: *release
+    depends_on:
+      mock: { condition: service_healthy }
     healthcheck:
       # The metrics server starts before AMQP. Only checkQueue yields this sample.
       test:
