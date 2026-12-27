@@ -10,7 +10,7 @@
 
 Нужны Docker с Compose v2, Node.js 22.13+ ветки 22 или Node.js 24, POSIX shell и OpenSSL. Из корня репозитория выполните
 
-```sh
+```shv
 sh ops/start.sh
 ```
 
