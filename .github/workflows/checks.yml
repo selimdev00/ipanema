@@ -1,0 +1,39 @@
+name: Checks
+on:
+  pull_request:
+  merge_group:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Formatting
+        run: npx prettier --check .
+      - run: npm run lint
+      - name: Types
+        run: npx tsc --noEmit
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Start clean demo stack
+        run: |
+          sh ops/init.sh
+          docker compose build migrate
+          docker compose up -d --no-build proxy worker mock
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8086/health
+      - run: npm run e2e
+      - if: always() && hashFiles('.env') != ''
+        run: docker compose down -v --remove-orphans
