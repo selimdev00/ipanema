@@ -9,9 +9,12 @@ export IPANEMA_PORT=18746 PROMETHEUS_PORT=18747
 export API_MIN=1 WORKER_MIN=1 API_MAX=2 WORKER_MAX=2 API_MODE=auto WORKER_MODE=auto DRY_RUN=0
 export API_RPS=30 WORKER_READY=10 POLL_SECONDS=5 UP_SECONDS=10
 export DOWN_SECONDS=120 COOLDOWN_SECONDS=45
-if [ "${1:-}" = --quick ]; then
-  export DOWN_SECONDS=40 COOLDOWN_SECONDS=20
-fi
+case "${1:-}" in
+  '') ;;
+  --quick) export DOWN_SECONDS=40 COOLDOWN_SECONDS=20 ;;
+  --full) export API_MAX=6 WORKER_MAX=8 ;;
+  *) echo "Usage: sh tests/autoscale-cycle.sh [--quick|--full]" >&2; exit 2 ;;
+esac
 cat >"$tmp/override.yaml" <<YAML
 services:
   migrate: {image: $project:local}
@@ -51,6 +54,7 @@ until grep -qs "^Monitoring $project " "$tmp/controller.log"; do
   sleep 1
 done
 node tests/discovery.mjs 1 1
+docker compose run --rm --no-deps -T --entrypoint sh proxy -s < tests/proxy-failover.sh
 docker compose exec -T mock node --input-type=module -e "
   const r = await fetch('http://127.0.0.1:3000/probe', {
     method: 'POST', headers: {'content-type': 'application/json'}, body: '{}'
@@ -64,20 +68,35 @@ begin perform pg_sleep(0.15); return new; end $$;
 create trigger slow_test_receiver before insert on receipts for each row execute function test_delay();
 SQL
 node tests/autoscale-load.mjs
-node tests/discovery.mjs 2 2
+node tests/discovery.mjs "$API_MAX" "$WORKER_MAX"
 echo 'Waiting for automatic scale-in under light traffic...'
-remaining=$((DOWN_SECONDS + COOLDOWN_SECONDS + 100))
-until [ "$(docker compose ps -q api worker | wc -l)" -eq 2 ]; do
+# Scale-in removes only one replica per cooldown + stabilization interval.
+deadline=$(($(date +%s) + (WORKER_MAX - 1) * (DOWN_SECONDS + COOLDOWN_SECONDS + 30) + 150))
+previous=""
+probes=0
+while :; do
   kill -0 "$pid"
-  test "$remaining" -gt 0
+  test "$(date +%s)" -lt "$deadline"
+  api=$(docker compose ps --status running -q api | wc -l | tr -d ' ')
+  worker=$(docker compose ps --status running -q worker | wc -l | tr -d ' ')
+  if [ "$previous" != "$api/$worker" ]; then
+    echo "$(date -u +%T) API=$api worker=$worker probes=$probes"
+    previous="$api/$worker"
+  fi
+  if [ "$previous" = 1/1 ]; then break; fi
   for _ in 1 2 3 4 5; do
     curl -fsS --max-time 5 -o /dev/null -H 'Content-Type: application/json' \
       -d '{}' "http://127.0.0.1:$IPANEMA_PORT/api/v1/me"
+    curl -fsS --max-time 5 -o /dev/null -H 'Content-Type: application/json' \
+      -d '{"biz":"11111111-1111-4111-8111-111111111111","date":"2029-03-15","public":true}' \
+      "http://127.0.0.1:$IPANEMA_PORT/api/v1/calendar"
+    probes=$((probes+2))
     sleep 1
   done
-  remaining=$((remaining - 5))
 done
 node tests/discovery.mjs 1 1
-test "$(sql -c 'select count(*) from events')" = 832
-test "$(sql -c 'select count(*) from events join receipts using(id) where delivered is not null and not exhausted')" = 832
-echo 'Both services scaled 1 -> 2 -> 1. All 832 deliveries have receipts.'
+expected=832
+if [ "$WORKER_MAX" = 8 ]; then expected=1560; fi
+test "$(sql -c 'select count(*) from events')" = "$expected"
+test "$(sql -c 'select count(*) from events join receipts using(id) where delivered is not null and not exhausted')" = "$expected"
+echo "Scaled 1/1 -> $API_MAX/$WORKER_MAX -> 1/1. All $expected deliveries have receipts."
