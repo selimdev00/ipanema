@@ -34,74 +34,75 @@ export function Customer({ biz }: { biz: string }) {
           ['book', 'Выбрать зал'],
           ['mine', 'Мои брони'],
         ]}
-      />
-      <div className="mt-5">
-        {error && <p role="alert">{error.message}</p>}
-        {tab === 'book' && data && (
-          <>
-            <p className="mb-4">
-              Выберите начало аренды. Цены указаны за выбранную длительность. Часовой пояс —{' '}
-              {data.business.zone}.
-            </p>
-            <Schedule
-              key={JSON.stringify(data.business.policy)}
-              biz={biz}
-              date={date}
-              pick={D}
-              data={data}
-            />
-          </>
-        )}
-        {tab === 'mine' &&
-          (!me?.phone ? (
-            <section className={panelClass}>
-              <Auth customer />
-            </section>
-          ) : (
-            <section className={panelClass}>
-              {mine.error?.message}
-              {mine.data?.length === 0 && 'Броней нет'}
-              {mine.data?.map((b) => (
-                <div key={b.id} data-testid="customer-booking" className={rowClass}>
-                  <strong>
-                    {b.company} ·{' '}
-                    {b.site &&
-                      b.biz === biz &&
-                      data?.business.policy.flags.locations &&
-                      b.site + ' · '}{' '}
-                    {b.name}
-                  </strong>
-                  <span>
-                    {localTime(b.zone, new Date(b.starts))} · {b.zone}
-                  </span>
-                  {money(b.quote.total, b.currency)}
-                  {b.status === 'cancelled' ? (
-                    'Отменено'
-                  ) : Date.parse(b.starts) - b.cancelHours * 3600000 > Date.now() ? (
-                    <Action
-                      secondary
-                      run={() => save('change', { biz: b.biz, action: 'cancel', id: b.id })}
-                    >
-                      Отменить бронь
-                    </Action>
-                  ) : Date.parse(b.starts) > Date.now() ? (
-                    'Отмена закрыта за ' + b.cancelHours + ' ч до начала'
-                  ) : Date.parse(b.ends) > Date.now() ? (
-                    'Идёт аренда'
-                  ) : (
-                    'Завершено'
-                  )}
-                </div>
-              ))}
-              <Button disabled={!offset} onClick={() => O(offset - 50)}>
-                Назад
-              </Button>
-              <Button disabled={mine.data?.length !== 50} onClick={() => O(offset + 50)}>
-                Далее
-              </Button>
-            </section>
-          ))}
-      </div>
+      >
+        <div className="mt-5">
+          {error && <p role="alert">{error.message}</p>}
+          {tab === 'book' && data && (
+            <>
+              <p className="mb-4">
+                Выберите начало аренды. Цены указаны за выбранную длительность. Часовой пояс —{' '}
+                {data.business.zone}.
+              </p>
+              <Schedule
+                key={JSON.stringify(data.business.policy)}
+                biz={biz}
+                date={date}
+                pick={D}
+                data={data}
+              />
+            </>
+          )}
+          {tab === 'mine' &&
+            (!me?.phone ? (
+              <section className={panelClass}>
+                <Auth customer />
+              </section>
+            ) : (
+              <section className={panelClass}>
+                {mine.error?.message}
+                {mine.data?.length === 0 && 'Броней нет'}
+                {mine.data?.map((b) => (
+                  <div key={b.id} data-testid="customer-booking" className={rowClass}>
+                    <strong>
+                      {b.company} ·{' '}
+                      {b.site &&
+                        b.biz === biz &&
+                        data?.business.policy.flags.locations &&
+                        b.site + ' · '}{' '}
+                      {b.name}
+                    </strong>
+                    <span>
+                      {localTime(b.zone, new Date(b.starts))} · {b.zone}
+                    </span>
+                    {money(b.quote.total, b.currency)}
+                    {b.status === 'cancelled' ? (
+                      'Отменено'
+                    ) : Date.parse(b.starts) - b.cancelHours * 3600000 > Date.now() ? (
+                      <Action
+                        secondary
+                        run={() => save('change', { biz: b.biz, action: 'cancel', id: b.id })}
+                      >
+                        Отменить бронь
+                      </Action>
+                    ) : Date.parse(b.starts) > Date.now() ? (
+                      'Отмена закрыта за ' + b.cancelHours + ' ч до начала'
+                    ) : Date.parse(b.ends) > Date.now() ? (
+                      'Идёт аренда'
+                    ) : (
+                      'Завершено'
+                    )}
+                  </div>
+                ))}
+                <Button disabled={!offset} onClick={() => O(offset - 50)}>
+                  Назад
+                </Button>
+                <Button disabled={mine.data?.length !== 50} onClick={() => O(offset + 50)}>
+                  Далее
+                </Button>
+              </section>
+            ))}
+        </div>
+      </Navigation>
     </>
   )
 }

@@ -7,10 +7,10 @@ import { localTime, minutes, money, plus, times } from '../../entities/hall'
 import type { Calendar, Selection } from '../../entities/booking'
 import { BookingEditor } from '../../features/booking'
 import { price } from '../../../../packages/domain/pricing'
-const track = 'flex w-max min-w-full items-stretch border-b border-[#e7ebe5] [&>*]:flex-none'
+const track = 'flex w-max min-w-full items-stretch border-b border-[#ebebed] [&>*]:flex-none'
 const hallLabel =
-  'sticky left-0 z-2 w-[122px] px-3.5 py-2 shadow-[1px_0_#dce1dc] max-[601px]:w-[82px] max-[601px]:px-2'
-const booking = 'my-1 rounded-lg font-[650] hover:brightness-94 '
+  'sticky left-0 z-2 w-[122px] px-3.5 py-2 shadow-[1px_0_#dedde0] max-[601px]:w-[82px] max-[601px]:px-2'
+const booking = 'my-1 rounded-md font-[650] hover:brightness-94 '
 export function Schedule({
   biz,
   data,
@@ -118,16 +118,16 @@ export function Schedule({
       <div
         className={
           staff
-            ? 'max-h-[68vh] overflow-auto rounded-[14px] border border-[#dce1dc] bg-white [scrollbar-color:#97b1a6_#edf2eb] max-[601px]:max-h-[59vh]'
+            ? 'max-h-[68vh] overflow-auto rounded-md border border-[#dedde0] bg-white [scrollbar-color:#a69fa4_#ededee] max-[601px]:max-h-[59vh]'
             : 'grid gap-4 md:grid-cols-2'
         }
       >
         {staff && (
           <div
             data-testid="calendar-track"
-            className={track + ' sticky top-0 z-4 bg-[#edf1eb] text-xs'}
+            className={track + ' sticky top-0 z-4 bg-[#f2f2f4] text-xs'}
           >
-            <b className={hallLabel + ' bg-[#edf1eb]'}>Залы · {halls.length}</b>
+            <b className={hallLabel + ' bg-[#f2f2f4]'}>Залы · {halls.length}</b>
             {slotsForDay.map(([m, t], i) => (
               <span className="w-[42px] px-[3px] py-2" key={m}>
                 {step === 60 || i % 2 === 0 ? t : ''}
@@ -140,7 +140,7 @@ export function Schedule({
             bookings = reservations.filter((r) => r.booking.hall === h.id),
             open = c.days.includes(new Date(date).getUTCDay())
           const room = (
-            <b className={staff ? hallLabel + ' bg-white [&_small]:text-[#5d706b]' : undefined}>
+            <b className={staff ? hallLabel + ' bg-white [&_small]:text-[#595960]' : undefined}>
               {h.name}
               {flags.locations && (
                 <small className="block text-[11px] font-[450]">
@@ -188,17 +188,17 @@ export function Schedule({
                 data-slots={width}
                 className={
                   'min-w-[42px] text-xs ' +
-                  (!b ? 'w-[42px] border-r border-[#edf0ec] odd:border-r-[#dbe4dd] ' : '') +
+                  (!b ? 'w-[42px] border-r border-[#ececef] odd:border-r-[#dedee1] ' : '') +
                   (b
                     ? booking +
                       (flags.payments && b.payment === 'paid'
                         ? 'bg-[#c9ebda] text-[#105347] shadow-[inset_3px_0_#278866]'
                         : 'bg-[#ffe4cd] text-[#843c1a] shadow-[inset_3px_0_#dd804b]')
                     : closed
-                      ? 'bg-[repeating-linear-gradient(130deg,#f6f6f6,#f6f6f6_4px,#ebeeea_4px,#ebeeea_6px)]'
+                      ? 'bg-[repeating-linear-gradient(130deg,#f5f5f6,#f5f5f6_4px,#eaeaec_4px,#eaeaec_6px)]'
                       : past
-                        ? 'bg-[#f7f8f6]'
-                        : "hover:bg-[#eff6c6] focus-visible:bg-[#eff6c6] hover:after:content-['+'] hover:after:text-xl")
+                        ? 'bg-[#f8f8fa]'
+                        : "hover:bg-[#ffdaef] focus-visible:bg-[#ffdaef] hover:after:content-['+'] hover:after:text-xl")
                 }
                 onClick={() => select({ hall: h.id, start: n, booking: b })}
               >

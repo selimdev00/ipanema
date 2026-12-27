@@ -6,17 +6,17 @@ import * as Tabs from '@radix-ui/react-tabs'
 import * as Popover from '@radix-ui/react-popover'
 import { ChevronDown, Check, X } from 'lucide-react'
 import { useId, useState, type ReactNode, type ComponentProps } from 'react'
-export const panelClass = 'min-w-0 rounded-2xl border border-stone-200 bg-white p-5'
+export const panelClass = 'min-w-0 border-y border-zinc-200 bg-white p-4 sm:p-5 sm:border-x'
 export const rowClass =
-  'flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0ea] py-3.5 max-[601px]:text-[13px]'
+  'flex flex-wrap items-center justify-between gap-3 border-b border-[#ededee] py-3.5 max-[601px]:text-[13px]'
 export const toolbarClass =
   'mb-[18px] flex flex-wrap items-center gap-3 max-[601px]:gap-[7px] max-[601px]:[&>div:first-child_button]:px-[7px] max-[601px]:[&>div:first-child]:flex-wrap'
 const popup =
   'z-50 max-w-[calc(100vw-16px)] wrap-anywhere motion-safe:transition-[scale,opacity] starting:scale-95 starting:opacity-0 max-h-[min(340px,var(--radix-select-content-available-height,340px))] min-w-[var(--radix-select-trigger-width)] overflow-auto rounded-xl border border-stone-200 bg-white p-2 shadow-lg'
 const variants = {
-  plain: 'hover:bg-[#e8eee8]',
-  primary: 'bg-[#125445] text-white hover:bg-[#073e32]',
-  soft: 'bg-[#e8eee8] hover:bg-[#d2e6d9]',
+  plain: 'hover:bg-[#f2f2f4]',
+  primary: 'bg-[#b60068] text-white hover:bg-[#930054]',
+  soft: 'bg-[#f2f2f4] hover:bg-[#ffe0f0]',
 }
 export function Button({
   className = '',
@@ -27,7 +27,7 @@ export function Button({
     <button
       type="button"
       className={
-        'inline-flex items-center justify-center gap-2 rounded-lg min-h-10 px-3 py-2 text-sm font-medium motion-safe:transition motion-safe:active:enabled:scale-[.97] disabled:cursor-not-allowed disabled:opacity-55 ' +
+        'inline-flex items-center justify-center gap-2 rounded-md min-h-11 px-3 py-2 text-sm font-medium motion-safe:transition motion-safe:active:enabled:scale-[.97] disabled:cursor-not-allowed disabled:opacity-55 ' +
         variants[variant] +
         ' ' +
         className
@@ -40,7 +40,7 @@ export function Field({ label, ...props }: ComponentProps<'input'> & { label: st
   return (
     <label className="min-w-0 grid gap-1 text-sm">
       {label}
-      <input className={control + ' w-full'} {...props} />
+      <input name={label} autoComplete="off" className={control + ' w-full'} {...props} />
     </label>
   )
 }
@@ -74,7 +74,7 @@ export function Choice({
               <Select.Item
                 key={id}
                 value={id}
-                className="flex items-center justify-between gap-3 p-2 min-h-10 rounded-md data-highlighted:bg-[#e0eede] data-highlighted:outline-none"
+                className="flex items-center justify-between gap-3 p-2 min-h-10 rounded-md data-highlighted:bg-[#fce5f2] data-highlighted:outline-none"
               >
                 <Select.ItemText>{text}</Select.ItemText>
                 <Select.ItemIndicator>
@@ -97,18 +97,25 @@ export function Modal({
   close: () => void
   children: ReactNode
 }) {
+  const [opener] = useState(() => document.activeElement)
   return (
     <Dialog.Root open onOpenChange={close}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-black/35 motion-safe:transition-opacity starting:opacity-0" />
         <Dialog.Content
+          onCloseAutoFocus={(e) => {
+            if (opener instanceof HTMLElement && opener.isConnected) {
+              e.preventDefault()
+              opener.focus()
+            }
+          }}
           aria-describedby={undefined}
-          className="fixed z-40 left-1/2 top-1/2 -translate-1/2 max-h-[92dvh] w-[min(94vw,480px)] overflow-auto overscroll-contain bg-white p-4 sm:p-6 motion-safe:transition-[scale,opacity] motion-safe:duration-200 starting:scale-95 starting:opacity-0 rounded-2xl shadow-xl grid gap-4"
+          className="fixed z-40 left-1/2 top-1/2 -translate-1/2 max-h-[92dvh] w-[min(94vw,480px)] overflow-auto overscroll-contain bg-white p-4 sm:p-6 motion-safe:transition-[scale,opacity] motion-safe:duration-200 starting:scale-95 starting:opacity-0 rounded-xl shadow-xl grid gap-4"
         >
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-xl font-semibold">{title}</Dialog.Title>
             <Dialog.Close
-              className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-[#e8eee8]"
+              className="grid size-10 shrink-0 place-items-center rounded-md hover:bg-[#f2f2f4]"
               aria-label="Закрыть"
             >
               <X />
@@ -123,12 +130,12 @@ export function Modal({
 export function Menu({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Popover.Root>
-      <Popover.Trigger className="flex min-h-10 max-w-full items-center gap-1 text-sm hover:underline [&>svg]:shrink-0">
+      <Popover.Trigger className="flex min-h-10 max-w-full items-center gap-1 text-sm text-[#ad0062] hover:underline [&>svg]:shrink-0">
         {title}
         <ChevronDown size={14} />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content className={popup + ' grid gap-2'} sideOffset={10}>
+        <Popover.Content collisionPadding={8} className={popup + ' grid gap-2'} sideOffset={10}>
           {children}
         </Popover.Content>
       </Popover.Portal>
@@ -139,20 +146,22 @@ export function Navigation({
   items,
   value,
   select,
+  children,
 }: {
   items: [string, ReactNode][]
   value: string
   select: (v: string) => void
+  children: ReactNode
 }) {
   return (
     <Tabs.Root value={value} onValueChange={select}>
       <Tabs.List
         aria-label="Разделы"
-        className="flex overflow-x-auto gap-5 border-b border-[#d6ded7]"
+        className="flex overflow-x-auto gap-3 sm:gap-6 border-b border-[#dedde0]"
       >
         {items.map(([id, label]) => (
           <Tabs.Trigger
-            className="whitespace-nowrap motion-safe:transition-colors hover:text-[#123e36] focus-visible:outline-offset-[-4px]! border-b-3 border-transparent py-2.5 text-[#526960] data-[state=active]:border-[#1d6b55] data-[state=active]:text-[#123e36] data-[state=active]:font-[650]"
+            className="whitespace-nowrap px-1.5 relative motion-safe:transition-colors after:absolute after:h-[3px] after:inset-x-0 after:-bottom-[3px] after:bg-[#ff0096] after:scale-x-0 data-[state=active]:after:scale-x-100 motion-safe:after:transition-transform motion-safe:after:duration-200 hover:text-[#ac0062] focus-visible:outline-offset-[-4px]! border-b-3 border-transparent py-2.5 text-[#555960] data-[state=active]:text-[#ac0062] font-medium"
             value={id}
             key={id}
           >
@@ -160,6 +169,13 @@ export function Navigation({
           </Tabs.Trigger>
         ))}
       </Tabs.List>
+      <Tabs.Content
+        value={value}
+        key={value}
+        className="motion-safe:transition-[opacity,translate] motion-safe:duration-200 starting:opacity-0 starting:translate-y-1"
+      >
+        {children}
+      </Tabs.Content>
     </Tabs.Root>
   )
 }
@@ -249,7 +265,7 @@ export function Toggle({
   return (
     <label className="flex items-center gap-2 min-h-9 cursor-pointer">
       <input
-        className="size-5 shrink-0 min-h-0 accent-[#183f39]"
+        className="size-5 shrink-0 min-h-0 accent-[#b60068]"
         type="checkbox"
         name={name}
         defaultChecked={checked}
@@ -270,7 +286,7 @@ export function Disclosure({ title, children }: { title: ReactNode; children: Re
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
-        className="group inline-flex min-h-11 items-center gap-2 rounded-md text-start font-medium text-[#125445] hover:underline underline-offset-4"
+        className="group inline-flex min-h-11 items-center gap-2 rounded-md text-start font-medium text-[#b60068] hover:underline underline-offset-4"
       >
         <ChevronDown
           aria-hidden

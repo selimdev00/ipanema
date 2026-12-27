@@ -86,7 +86,7 @@ export function Admin() {
   const link = '/b/' + biz
   return (
     <>
-      <div className="flex flex-wrap gap-4 items-center justify-between mb-4">
+      <div className="flex flex-wrap gap-x-4 items-center justify-between mb-2">
         <Menu title={data?.business.name ?? 'Компания'}>
           {me.businesses.map((b) => (
             <Button
@@ -101,76 +101,77 @@ export function Admin() {
           ))}
           {create}
         </Menu>
-        <a href={link} target="_blank" rel="noreferrer">
+        <a className="text-[#ad0062] font-medium" href={link} target="_blank" rel="noreferrer">
           Страница клиента ↗
         </a>
       </div>
-      <Navigation items={items} value={tab} select={T} />
-      {detailsError && <p role="alert">{detailsError.message}</p>}
-      <h1 className="mb-6 mt-5 text-3xl font-semibold tracking-tight leading-[1.13] first-letter:uppercase md:text-4xl md:leading-[1.13]">
-        {tab === 'day'
-          ? new Date(date).toLocaleDateString('ru-RU', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-              timeZone: 'UTC',
-            })
-          : tabs.find((t) => t[0] === tab)?.[1]}
-      </h1>
-      {data && tab === 'day' && (
-        <Schedule
-          key={biz + JSON.stringify(data.business.policy)}
-          biz={biz}
-          data={data}
-          date={date}
-          pick={D}
-          staff
-        />
-      )}
-      {data && tab === 'rooms' && (
-        <>
-          <Button variant="primary" className="mb-4" onClick={() => E(null)}>
-            + Добавить зал
-          </Button>
-          <section className={panelClass}>
-            {data.halls.map((h) => (
-              <button
-                key={h.id}
-                className={rowClass + ' w-full hover:bg-stone-50'}
-                onClick={() => E(h)}
-              >
-                <strong>{h.name}</strong>
-                {flags?.locations && <span>{data.sites.find((s) => s.id === h.site)?.name}</span>}
-                <span>
-                  {clock(h.config.open)}–{clock(h.config.close)}
-                </span>
-                <b>
-                  {h.config.base} {unit(data.business.currency)}/ч ›
-                </b>
-              </button>
-            ))}
-            {!data.halls.length && 'Настройте часы работы и тариф для первого зала.'}
-          </section>
-          {edit !== undefined && (
-            <HallEditor
-              business={data.business}
-              biz={biz}
-              sites={data.sites}
-              hall={edit ?? undefined}
-              close={() => E(undefined)}
-            />
-          )}
-        </>
-      )}
-      {data && details && flags?.analytics && tab === 'report' && (
-        <Report key={biz} biz={biz} data={data} details={details} />
-      )}
-      {data && details && tab === 'settings' && (
-        <Settings key={biz} biz={biz} data={data} details={details} />
-      )}
-      {flags?.hooks && details && tab === 'events' && (
-        <Subscriptions key={biz} biz={biz} details={details} />
-      )}
+      <Navigation items={items} value={tab} select={T}>
+        {detailsError && <p role="alert">{detailsError.message}</p>}
+        <h1 className="mb-6 mt-5 text-3xl font-semibold tracking-tight leading-[1.13] first-letter:uppercase md:text-4xl md:leading-[1.13]">
+          {tab === 'day'
+            ? new Date(date).toLocaleDateString('ru-RU', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                timeZone: 'UTC',
+              })
+            : tabs.find((t) => t[0] === tab)?.[1]}
+        </h1>
+        {data && tab === 'day' && (
+          <Schedule
+            key={biz + JSON.stringify(data.business.policy)}
+            biz={biz}
+            data={data}
+            date={date}
+            pick={D}
+            staff
+          />
+        )}
+        {data && tab === 'rooms' && (
+          <>
+            <Button variant="primary" className="mb-4" onClick={() => E(null)}>
+              + Добавить зал
+            </Button>
+            <section className={panelClass}>
+              {data.halls.map((h) => (
+                <button
+                  key={h.id}
+                  className={rowClass + ' w-full hover:bg-stone-50'}
+                  onClick={() => E(h)}
+                >
+                  <strong>{h.name}</strong>
+                  {flags?.locations && <span>{data.sites.find((s) => s.id === h.site)?.name}</span>}
+                  <span>
+                    {clock(h.config.open)}–{clock(h.config.close)}
+                  </span>
+                  <b>
+                    {h.config.base} {unit(data.business.currency)}/ч ›
+                  </b>
+                </button>
+              ))}
+              {!data.halls.length && 'Настройте часы работы и тариф для первого зала.'}
+            </section>
+            {edit !== undefined && (
+              <HallEditor
+                business={data.business}
+                biz={biz}
+                sites={data.sites}
+                hall={edit ?? undefined}
+                close={() => E(undefined)}
+              />
+            )}
+          </>
+        )}
+        {data && details && flags?.analytics && tab === 'report' && (
+          <Report key={biz} biz={biz} data={data} details={details} />
+        )}
+        {data && details && tab === 'settings' && (
+          <Settings key={biz} biz={biz} data={data} details={details} />
+        )}
+        {flags?.hooks && details && tab === 'events' && (
+          <Subscriptions key={biz} biz={biz} details={details} />
+        )}
+      </Navigation>
     </>
   )
 }

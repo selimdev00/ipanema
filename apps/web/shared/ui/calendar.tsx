@@ -3,7 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useId, useState, useRef, useLayoutEffect, type KeyboardEvent } from 'react'
 
 export const control =
-  'h-11 min-w-0 max-w-full rounded-lg border border-stone-300 bg-white px-3 text-base hover:border-[#75988b] focus-visible:border-[#125445] motion-safe:transition-colors'
+  'h-11 min-w-0 max-w-full rounded-md border border-stone-300 bg-white px-3 text-base hover:border-[#bb6295] focus-visible:border-[#b60068] motion-safe:transition-colors'
 const short = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'UTC',
   day: '2-digit',
@@ -26,7 +26,7 @@ function move(value: string, days: number, months = 0) {
   return d.getUTCFullYear() > 0 && d.getUTCFullYear() < 10000 ? isoDay(d) : value
 }
 const arrow =
-  'grid size-10 place-items-center rounded-lg hover:bg-[#e8eee8] motion-safe:transition active:bg-[#d2e6d9]'
+  'grid size-10 place-items-center rounded-md hover:bg-[#f2f2f4] motion-safe:transition active:bg-[#ffe0f0]'
 export function DatePicker({
   label,
   value,
@@ -91,11 +91,11 @@ export function DatePicker({
           aria-label={label + ' · ' + formatDay(value)}
           className={
             control +
-            ' flex items-center justify-between gap-2 whitespace-nowrap data-[state=open]:border-[#125445] max-sm:px-2'
+            ' flex items-center justify-between gap-2 whitespace-nowrap data-[state=open]:border-[#b60068] max-sm:px-2'
           }
         >
           {formatDay(value)}
-          <CalendarDays size={17} aria-hidden className="shrink-0 text-[#45675d]" />
+          <CalendarDays size={17} aria-hidden className="shrink-0 text-[#665e66]" />
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content
@@ -107,7 +107,7 @@ export function DatePicker({
               e.preventDefault()
               active.current?.focus()
             }}
-            className="z-60 w-[min(332px,calc(100vw-16px))] max-h-[var(--radix-popover-content-available-height)] overflow-auto overscroll-contain rounded-2xl border border-stone-200 bg-white p-3 shadow-xl origin-(--radix-popover-content-transform-origin) motion-safe:transition-[scale,opacity] motion-safe:duration-200 starting:scale-95 starting:opacity-0"
+            className="z-60 w-[min(332px,calc(100vw-16px))] max-h-[var(--radix-popover-content-available-height)] overflow-auto overscroll-contain rounded-xl border border-stone-200 bg-white p-3 shadow-xl origin-(--radix-popover-content-transform-origin) motion-safe:transition-[scale,opacity] motion-safe:duration-200 starting:scale-95 starting:opacity-0"
           >
             <div className="flex items-center justify-between">
               <button
@@ -155,13 +155,13 @@ export function DatePicker({
                     aria-current={day === today ? 'date' : undefined}
                     aria-label={full.format(new Date(day))}
                     className={
-                      'h-10 rounded-lg motion-safe:transition motion-safe:active:scale-90 ' +
+                      'h-10 rounded-md motion-safe:transition motion-safe:active:scale-90 ' +
                       (selected
-                        ? 'bg-[#125445] font-semibold text-white'
-                        : 'hover:bg-[#e8eee8] ' +
+                        ? 'bg-[#b60068] font-semibold text-white'
+                        : 'hover:bg-[#f2f2f4] ' +
                           (day.slice(0, 7) === cursor.slice(0, 7) ? '' : 'text-stone-500 ')) +
                       (day === today && !selected
-                        ? ' ring-1 ring-inset ring-[#125445] font-semibold'
+                        ? ' ring-1 ring-inset ring-[#b60068] font-semibold'
                         : '')
                     }
                     onClick={() => choose(day)}
@@ -174,12 +174,12 @@ export function DatePicker({
             <div className="mt-2 flex justify-between border-t border-stone-200 pt-1 font-medium">
               <button
                 type="button"
-                className="px-3 h-10 rounded-lg hover:bg-[#e8eee8]"
+                className="px-3 h-10 rounded-md hover:bg-[#f2f2f4]"
                 onClick={() => choose(today)}
               >
                 Сегодня
               </button>
-              <Popover.Close className="px-3 h-10 rounded-lg hover:bg-[#e8eee8]">
+              <Popover.Close className="px-3 h-10 rounded-md hover:bg-[#f2f2f4]">
                 Закрыть
               </Popover.Close>
             </div>
