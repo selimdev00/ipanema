@@ -9,7 +9,7 @@ x-app: &app
     MOCK_URL: http://mock:3000
     DEMO: '1'
   depends_on:
-    pool: {condition: service_healthy}
+    pool: { condition: service_healthy }
     migrate: { condition: service_completed_successfully }
   restart: on-failure
 services:
@@ -21,7 +21,7 @@ services:
   pool:
     image: edoburu/pgbouncer@sha256:60da975e9d47dd4785df5f855ee803dd54a185cc9509a6c81497b18756cabc08
     depends_on:
-      db: {condition: service_healthy}
+      db: { condition: service_healthy }
     environment:
       DB_HOST: db
       DB_USER: ipa
@@ -32,7 +32,8 @@ services:
       MAX_CLIENT_CONN: 120
       DEFAULT_POOL_SIZE: 24
       MAX_DB_CONNECTIONS: 24
-    healthcheck: {test: ['CMD-SHELL','pg_isready -h 127.0.0.1 -p 5432 -U ipa'], interval: 3s, retries: 20}
+    healthcheck:
+      { test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 5432 -U ipa'], interval: 3s, retries: 20 }
   cache:
     image: redis:7-alpine
   broker:
@@ -65,7 +66,7 @@ services:
     ports: ['127.0.0.1:8086:80']
     depends_on: [api]
   prometheus:
-    ports: ["127.0.0.1:9086:9090"]
+    ports: ['127.0.0.1:9086:9090']
     image: prom/prometheus:v3.3.0
     volumes: [./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
   grafana:

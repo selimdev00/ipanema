@@ -1,4 +1,4 @@
-import {useEffect} from 'react'
+import { useEffect } from 'react'
 import { QueryClient, useQuery } from '@tanstack/react-query'
 export const client = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 5000 } },
@@ -20,14 +20,15 @@ export async function api<T = unknown>(
   return data
 }
 export function useApi<T>(op: string, p: unknown = {}, enabled = true) {
-  const biz=op==='calendar'&&enabled?(p as {biz:string}).biz:''
-  useEffect(()=>{
-  if(!biz)return
-  const stream=new EventSource('/api/v1/live/'+biz)
-  const refresh=()=>void client.invalidateQueries({queryKey:['calendar',{biz}]})
-  stream.onmessage=refresh;stream.onopen=refresh
-  return ()=>stream.close()
-  },[biz])
+  const biz = op === 'calendar' && enabled ? (p as { biz: string }).biz : ''
+  useEffect(() => {
+    if (!biz) return
+    const stream = new EventSource('/api/v1/live/' + biz)
+    const refresh = () => void client.invalidateQueries({ queryKey: ['calendar', { biz }] })
+    stream.onmessage = refresh
+    stream.onopen = refresh
+    return () => stream.close()
+  }, [biz])
   return useQuery({
     queryKey: [op, p],
     queryFn: () => api<T>(op, p),
