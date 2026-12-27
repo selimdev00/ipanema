@@ -39,6 +39,8 @@ jobs:
           docker compose build migrate
           bash gitops/reconcile.sh --ci
       - run: node tests/lifecycle.mjs
+      - name: Booking concurrency, billing and tenant regression checks
+        run: node tests/backend.mjs
       - run: npm run e2e
       - name: Tenant isolation, SSE and webhook delivery
         run: node tests/tenant.mjs
