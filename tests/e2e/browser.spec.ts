@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
 for (const width of [1440, 390])
-  test('booking ' + width, async ({ page }) => {
+  test('booking ' + width, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
     page.on('pageerror', console.error)
     await page.goto('/')
     await page.getByText('Войти', { exact: true }).click()
     await expect(page.getByTestId('calendar-track')).toHaveCount(31)
-    await page.screenshot({ path: 'test-results/admin' + width + '.png' })
+    await page.screenshot({ path: testInfo.outputPath('admin' + width + '.png') })
     const reservation = page.getByTestId('reservation').first()
     const slots = Number(await reservation.getAttribute('data-slots'))
     await expect(reservation).toHaveCSS('width', slots * 42 + 'px')
@@ -24,7 +24,7 @@ for (const width of [1440, 390])
     await page.getByLabel('Вперёд').click()
     await page.locator('section button').first().click()
     await page.getByText('Войти', { exact: true }).click()
-    await page.screenshot({ path: 'test-results/customer' + width + '.png' })
+    await page.screenshot({ path: testInfo.outputPath('customer' + width + '.png') })
     await page.getByText('Подтвердить бронь').click()
     await expect(page.getByText('Бронь подтверждена')).toBeVisible()
     await page.getByText('Готово').click()
