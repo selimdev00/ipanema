@@ -43,9 +43,27 @@ export async function deferLocked(
   // new deliveries with the full delay used for already published events.
   if (state === 'publishing') await wait(20)
   const target = state === 'publishing' ? queue : delayed
-  await new Promise<void>((resolve, reject) => {
-    channel.sendToQueue(target, msg.content, { persistent: true }, (error) =>
-      error ? reject(error) : resolve(),
-    )
+  await publish(channel, target, msg.content)
+}
+
+// A blocked broker can keep TCP alive without confirming a publish. Bound both
+// the database lock in the relay and the wait before acknowledging a replacement.
+export function publish(
+  channel: Pick<ConfirmChannel, 'sendToQueue'>,
+  target: string,
+  content: Buffer,
+) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error('Broker confirm timed out')), 10000)
+    try {
+      channel.sendToQueue(target, content, { persistent: true }, (error) => {
+        clearTimeout(timer)
+        if (error) reject(error)
+        else resolve()
+      })
+    } catch (error) {
+      clearTimeout(timer)
+      reject(error)
+    }
   })
 }

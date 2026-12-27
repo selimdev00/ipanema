@@ -1,89 +1,117 @@
-import { claim, declareQueues, deferLocked, queue } from './claim.ts'
-import { destinations } from '../../packages/domain/hooks.ts'
-import amqp from 'amqplib'
-import { createHmac } from 'node:crypto'
+import { declareQueues, publish, queue } from './claim.ts'
+import { deliver } from './delivery.ts'
+import amqp, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib'
 import { setTimeout as wait } from 'node:timers/promises'
-import { db } from '../../packages/database/db.ts'
 import { createServer } from 'node:http'
-import { Counter, Gauge, register } from 'prom-client'
-const consumed = new Counter({ name: 'ipa_consumed', help: 'Received deliveries' })
+import { Counter, Gauge, register, collectDefaultMetrics } from 'prom-client'
+import { db } from '../../packages/database/db.ts'
 
-createServer(async (_, r) => {
-  r.setHeader('content-type', register.contentType)
-  r.end(await register.metrics())
-}).listen(3000)
-async function start() {
-  const conn = await amqp.connect(process.env.AMQP_URL!)
-  conn.on('error', () => {})
-  conn.on('close', () => process.exit(1))
-  const relay = await conn.createConfirmChannel(),
-    worker = await conn.createConfirmChannel()
-  await declareQueues(relay)
-  const monitor = await conn.createChannel()
-  new Gauge({
-    name: 'ipa_queue_depth',
-    help: 'Ready jobs',
-    async collect() {
-      this.set((await monitor.checkQueue(queue)).messageCount)
-    },
+if (process.env.DEMO !== '1') throw Error('Demo only')
+collectDefaultMetrics()
+const consumed = new Counter({ name: 'ipa_consumed', help: 'Received deliveries' })
+const recovered = new Counter({ name: 'ipa_republished', help: 'Expired publication leases' })
+const failures = new Counter({ name: 'ipa_worker_errors', help: 'Worker infrastructure failures' })
+let monitor: Channel | undefined
+new Gauge({
+  name: 'ipa_queue_depth',
+  help: 'Ready jobs',
+  async collect() {
+    if (!monitor) throw Error('Broker offline')
+    this.set((await monitor.checkQueue(queue)).messageCount)
+  },
+})
+const server = createServer(async (_, r) => {
+  try {
+    r.setHeader('content-type', register.contentType)
+    r.end(await register.metrics())
+  } catch {
+    r.writeHead(503).end()
+  }
+}).listen(Number(process.env.PORT ?? 3000), process.env.HOST ?? '0.0.0.0')
+let stopping = false
+function stop() {
+  stopping = true
+  server.close()
+  setTimeout(() => process.exit(1), 8500).unref()
+}
+process.once('SIGINT', stop)
+process.once('SIGTERM', stop)
+
+async function relayOne(channel: amqp.ConfirmChannel) {
+  const row = await db.begin(async (t) => {
+    const [event] = await t`select id,published from events
+ where delivered is null and not exhausted and next_try<=now()
+ and (published is null or published<now()-interval '5 minutes')
+ order by next_try limit 1 for update skip locked`
+    if (!event) return
+    await publish(channel, queue, Buffer.from(event.id))
+    await t`update events set published=clock_timestamp() where id=${event.id}`
+    return event
   })
-  // Leave pool headroom for the mock receiver while workers wait for HTTP.
+  if (row?.published) recovered.inc()
+  return !!row
+}
+
+async function run(conn: ChannelModel) {
+  let disconnected = false
+  function lost() {
+    disconnected = true
+    monitor = undefined
+  }
+  conn.on('error', lost).on('close', lost)
+  const relay = await conn.createConfirmChannel()
+  relay.on('error', lost).on('close', lost)
+  await declareQueues(relay)
+  const worker = await conn.createConfirmChannel()
+  worker.on('error', lost).on('close', lost)
   await worker.prefetch(2)
-  await worker.consume(queue, async (msg) => {
-    if (!msg) return
+  const active = new Set<Promise<void>>()
+  async function consume(msg: ConsumeMessage) {
     consumed.inc()
     try {
-      const result = await db.begin(async (t) => {
-        const e = await claim(t, msg.content.toString())
-        if (e === 'locked' || e === 'publishing') return e
-        if (!e || e.delivered || e.exhausted || !e.published) return
-        if (!e.active) {
-          await t`update events set exhausted=true,error='Отключено' where id=${e.id}`
-          return
-        }
-        const body = JSON.stringify({ eventId: e.id, subscription: e.subscription, ...e.body })
-        const signature = createHmac('sha256', e.secret).update(body).digest('hex')
-        try {
-          const response = await fetch(destinations.get(e.target)!, {
-            method: 'POST',
-            redirect: 'error',
-            headers: { 'content-type': 'application/json', 'x-signature': signature },
-            body,
-            signal: AbortSignal.timeout(e.timeout),
-          })
-          await response.body?.cancel()
-          if (!response.ok) throw Error('HTTP ' + response.status)
-        } catch (err) {
-          await t`update events set error=${String(err)},history=history||jsonb_build_object('at',now(),'error',${String(err)}::text),attempts=attempts+1,exhausted=attempts+1>=${e.maximum},published=null,next_try=now()+least(300,${e.backoff}*power(2,attempts))*interval '1 second' where id=${e.id}`
-          return
-        }
-        await t`update events set delivered=now(),error=null,history=history||jsonb_build_object('at',now(),'error',null) where id=${e.id}`
-      })
-      if (result) await deferLocked(worker, result, msg)
-      worker.ack(msg)
-    } catch (error) {
-      console.error('Delivery transaction failed', (error as Error).message)
+      await deliver(db, worker, msg)
+      if (!disconnected) worker.ack(msg)
+    } catch {
+      failures.inc()
       await wait(500)
-      worker.nack(msg, false, true)
-    }
-  })
-  while (true) {
-    // Keep the claim locked until broker confirmation. A crash rolls the claim back.
-    const sent = await db.begin(async (t) => {
-      const [e] =
-        await t`select id from events where published is null and not exhausted and next_try<=now() order by next_try limit 1 for update skip locked`
-      if (!e) return false
-      relay.sendToQueue(queue, Buffer.from(e.id), { persistent: true })
-      await relay.waitForConfirms()
-      await t`update events set published=now() where id=${e.id}`
-      return true
-    })
-    if (!sent) {
-      await wait(600)
+      if (!disconnected) worker.nack(msg, false, true)
     }
   }
+  const { consumerTag } = await worker.consume(queue, (msg) => {
+    if (!msg) {
+      lost()
+      return
+    }
+    const task = consume(msg)
+      .catch(lost)
+      .finally(() => active.delete(task))
+    active.add(task)
+  })
+  try {
+    monitor = await conn.createChannel()
+    monitor.on('error', lost).on('close', lost)
+    while (!disconnected && !stopping) {
+      if (!(await relayOne(relay))) await wait(600)
+    }
+  } finally {
+    monitor = undefined
+    if (!disconnected) await worker.cancel(consumerTag).catch(lost)
+    await Promise.allSettled(active)
+  }
 }
-start().catch((e) => {
-  console.error(e.message)
-  process.exit(1)
-})
+while (!stopping) {
+  let conn: ChannelModel | undefined
+  try {
+    conn = await amqp.connect(process.env.AMQP_URL!, { timeout: 5000 })
+    await run(conn)
+  } catch (error) {
+    console.warn('Worker connection or relay failed', (error as Error).name)
+  } finally {
+    await conn?.close().catch(() => {})
+  }
+  if (!stopping) {
+    failures.inc()
+    await wait(1500)
+  }
+}
+await db.end({ timeout: 2 })

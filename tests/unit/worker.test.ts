@@ -74,3 +74,17 @@ it('rechecks a pending relay commit without a five second detour', async () => {
     expect.any(Function),
   )
 })
+
+it('releases the relay when a connected broker never confirms', async () => {
+  vi.useFakeTimers()
+  try {
+    const pending = deferLocked({ sendToQueue: () => true }, 'locked', {
+      content: Buffer.from('event'),
+    })
+    const check = expect(pending).rejects.toThrow('Broker confirm timed out')
+    await vi.advanceTimersByTimeAsync(10000)
+    await check
+  } finally {
+    vi.useRealTimers()
+  }
+})
