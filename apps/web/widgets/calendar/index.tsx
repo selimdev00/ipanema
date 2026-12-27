@@ -46,8 +46,13 @@ export function Schedule({
   // Keep existing half-hour bookings visible after switching to hourly slots.
   const step =
     staff && reservations.some((r) => r.from % interval || r.to % interval) ? 30 : interval
-  const start = Math.floor(Math.min(480, ...halls.map((h) => h.config.open)) / interval) * interval,
-    end = Math.max(1320, ...halls.map((h) => h.config.close))
+  // Shorter opening hours must not hide existing reservations or shift later columns.
+  const start =
+      Math.floor(
+        Math.min(480, ...halls.map((h) => h.config.open), ...reservations.map((r) => r.from)) /
+          interval,
+      ) * interval,
+    end = Math.max(1320, ...halls.map((h) => h.config.close), ...reservations.map((r) => r.to))
   const now = localTime(zone),
     today = now.slice(0, 10)
   const slotsForDay = times(start, end - 1, step)

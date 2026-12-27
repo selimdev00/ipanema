@@ -20,7 +20,7 @@ import { HallEditor } from '../../features/hall-editor'
 import { Schedule } from '../../widgets/calendar'
 import { useSession } from '../../entities/session'
 import type { Booking, Calendar } from '../../entities/booking'
-import { today, unit, plus, clock, money, type Hall } from '../../entities/hall'
+import { today, localTime, unit, plus, clock, money, type Hall } from '../../entities/hall'
 type Details = Hooks & {
   settings: SettingsData
   promos: { code: string; until: string; discount: { kind: string; value: number } }[]
@@ -52,7 +52,13 @@ export function Admin() {
     data: details,
     isLoading: loadingDetails,
     error: detailsError,
-  } = useApi<Details>('details', { biz }, !!biz && ['settings', 'report', 'events'].includes(tab))
+  } = useApi<Details>(
+    'details',
+    { biz },
+    !!biz &&
+      (['settings', 'report', 'events'].includes(tab) ||
+        (tab === 'day' && !!flags?.payments && !flags.analytics)),
+  )
   if (error || err) return <p role="alert">{(error || err)?.message}</p>
   if (isLoading || (biz && !data)) return <p role="status">Загрузка…</p>
   if (!me?.phone)
@@ -136,6 +142,9 @@ export function Admin() {
             pick={D}
             staff
           />
+        )}
+        {data && details && tab === 'day' && !flags?.analytics && (
+          <Refunds data={data} details={details} />
         )}
         {data && tab === 'rooms' && (
           <>
@@ -286,6 +295,36 @@ function Settings({ biz, data, details }: Props) {
     </div>
   )
 }
+function Refunds({ data, details }: Pick<Props, 'data' | 'details'>) {
+  const { id: biz, policy, zone, currency } = data.business
+  if (!policy.flags.payments || !details.refunds.length) return null
+  return (
+    <section className="my-4">
+      <h2 className="text-lg font-semibold">Возвраты за отменённые брони</h2>
+      {details.refunds.map((b) => {
+        const start = localTime(zone, new Date(b.starts))
+        const label = [
+          data.halls.find((h) => h.id === b.hall)?.name,
+          formatDay(start.slice(0, 10)),
+          start.slice(11),
+          b.phone,
+          money(b.quote.total, currency),
+        ].join(' · ')
+        return (
+          <div key={b.id} className={rowClass}>
+            <span>{label}</span>
+            <Action
+              confirmation={'Подтвердить возврат оплаты? ' + label}
+              run={() => save('change', { biz, id: b.id, action: 'refunded' })}
+            >
+              Отметить возврат
+            </Action>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
 function Report({ biz, data, details }: Props) {
   const [from, F] = useState(today(data.business.zone)),
     [to, T] = useState(plus(from, 6)),
@@ -361,18 +400,7 @@ function Report({ biz, data, details }: Props) {
           <p>Поступления за вычетом возвратов. Загрузка рассчитана по текущему расписанию.</p>
         </>
       )}
-      {data.business.policy.flags.payments &&
-        details.refunds.map((b) => (
-          <div className={rowClass} key={b.id}>
-            Возврат · {b.phone} · {money(b.quote.total, data.business.currency)}
-            <Action
-              confirmation="Подтвердить возврат оплаты?"
-              run={() => save('change', { biz, id: b.id, action: 'refunded' })}
-            >
-              Отметить возврат
-            </Action>
-          </div>
-        ))}
+      <Refunds data={data} details={details} />
       {rows.map((r) => (
         <div
           className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(2rem,1fr)_3rem] items-center gap-2 border-b border-zinc-100 py-3 text-right max-sm:text-xs [&>b]:text-left [&>meter]:w-full"

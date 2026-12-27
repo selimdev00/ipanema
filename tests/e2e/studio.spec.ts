@@ -1,0 +1,54 @@
+import { test, expect } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+
+for (const width of [390, 1440])
+  test('new studio retains bookings and refunds ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 })
+    await page.goto('/')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const tab = (name: string) => page.getByRole('tab', { name, exact: true })
+    await page.getByLabel('Телефон').fill('+78' + Date.now().toString().slice(-9))
+    await button('Войти').click()
+    await page.getByLabel('Название компании').fill('Студия')
+    await button('Создать компанию').click()
+    await button('+ Добавить зал').click()
+    await page.getByLabel('Название', { exact: true }).fill('Утро')
+    await button('Сохранить').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const biz = (await page.getByRole('link', { name: /Страница клиента/ }).getAttribute('href'))!
+      .split('/')
+      .pop()
+    async function post(op: string, data: object) {
+      const res = await page.request.post('/api/v1/' + op, {
+        data: { biz, ...data },
+        headers: { 'Idempotency-Key': randomUUID() },
+      })
+      expect(res.status()).toBe(200)
+      return res.json()
+    }
+    const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(
+      Date.now() + 86400000,
+    )
+    const [hall] = (await post('calendar', { date })).halls
+    await post('admin', { ...hall, action: 'hall', config: { ...hall.config, open: 360 } })
+    const {
+      ids: [id],
+    } = await post('book', { date, hall: hall.id, start: 390, duration: 60, prices: [100000] })
+    await post('admin', { ...hall, action: 'hall' })
+    await page.reload()
+    await button('Вперёд').click()
+    await expect.soft(page.getByTestId('reservation')).toHaveCount(1)
+    await post('change', { id, action: 'paid' })
+    await post('change', { id, action: 'cancel' })
+    await tab('Настройки').click()
+    await page.getByRole('checkbox', { name: 'Аналитика' }).uncheck()
+    await button('Сохранить настройки').click()
+    await expect(tab('Аналитика')).toHaveCount(0)
+    await tab('Расписание').click()
+    const refund = button('Отметить возврат')
+    await expect(refund).toBeVisible()
+    page.once('dialog', (dialog) => dialog.accept())
+    await refund.click()
+    await expect(page.getByRole('heading', { name: 'Возвраты за отменённые брони' })).toHaveCount(0)
+    expect((await post('details', {})).refunds).toEqual([])
+  })
