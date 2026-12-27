@@ -22,5 +22,22 @@ if [[ ${1:-} == --check ]]; then exit 0; fi
 "${compose[@]}" up -d --no-build cache broker
 # Feed the probe over stdin so it also works with images predating this script.
 "${compose[@]}" run --rm --no-deps -T worker node --input-type=module < gitops/wait-for-services.mjs
-"${compose[@]}" up -d --no-build --remove-orphans
+"${compose[@]}" up -d --no-build --remove-orphans --wait --wait-timeout 120
 curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8086/health
+
+# checkQueue can succeed just before consume registers the subscription.
+workers=$("${compose[@]}" ps --all -q worker | awk 'NF { n++ } END { print n+0 }')
+if (( workers == 0 )); then
+  echo 'No worker containers found' >&2
+  exit 1
+fi
+for attempt in {1..10}; do
+  if consumers=$("${compose[@]}" exec -T broker rabbitmqctl -q --timeout 5 list_queues name consumers |
+    awk '$1 == "webhook.v1" { print $2 }') && [[ $consumers == "$workers" ]]; then
+    echo "$workers workers subscribed to webhook.v1"
+    exit 0
+  fi
+  echo "Attempt $attempt: expected $workers consumers on webhook.v1, got ${consumers:-unknown}" >&2
+  sleep 2
+done
+exit 1

@@ -8,4 +8,19 @@ services:
     build: !reset null
   api: *release
   mock: *release
-  worker: *release
+  worker:
+    <<: *release
+    healthcheck:
+      # The metrics server starts before AMQP. Only checkQueue yields this sample.
+      test:
+        - CMD
+        - node
+        - --input-type=module
+        - -e
+        - |
+          const response = await fetch('http://127.0.0.1:3000/metrics')
+          if (!response.ok || !/^ipa_queue_depth [0-9]+$$/m.test(await response.text())) process.exit(1)
+      interval: 5s
+      timeout: 4s
+      retries: 6
+      start_period: 15s
