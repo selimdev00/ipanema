@@ -1,18 +1,21 @@
-import { drizzle } from 'drizzle-orm/postgres-js'
-import { sql } from 'drizzle-orm'
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { db } from './db.ts'
+
 if (process.env.DEMO !== '1') throw Error('Demo only')
-await drizzle(db).transaction(async (tx) => {
-  await tx.execute(sql.raw('create table if not exists migrations(version int primary key)'))
-  for (const version of [1, 2, 3]) {
-    if ((await tx.execute(sql.raw('select 1 from migrations where version=' + version))).length)
-      continue
-    for (const stmt of readFileSync('packages/database/00' + version + '.sql', 'utf8')
-      .split(';')
-      .filter((x) => x.trim()))
-      await tx.execute(sql.raw(stmt))
-    await tx.execute(sql.raw('insert into migrations values(' + version + ')'))
-  }
-})
-await db.end()
+try {
+  await db.begin(async (t) => {
+    await t`select pg_advisory_xact_lock(8345091)`
+    await t`create table if not exists migrations(version int primary key)`
+    for (const version of [1, 2, 3, 4]) {
+      if ((await t`select 1 from migrations where version=${version}`).length) continue
+      const source = await readFile(
+        new URL(`./${String(version).padStart(3, '0')}.sql`, import.meta.url),
+        'utf8',
+      )
+      await t.unsafe(source).simple()
+      await t`insert into migrations values(${version})`
+    }
+  })
+} finally {
+  await db.end()
+}

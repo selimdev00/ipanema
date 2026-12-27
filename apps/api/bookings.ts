@@ -3,8 +3,11 @@ import { randomUUID } from 'node:crypto'
 import { slot, change } from '../../packages/contracts/index.ts'
 import { price, requireThat as check } from '../../packages/domain/pricing.ts'
 import type { Tx } from '../../packages/database/db.ts'
-export const dayPlus = (date: string, n: number) =>
-  new Date(Date.parse(date) + 86400000 * n).toISOString().slice(0, 10)
+export const dayPlus = (date: string, n: number) => {
+  const value = new Date(Date.parse(date) + 86400000 * n).toISOString()
+  check(value.length === 24 && !value.startsWith('0000'), 'Проверьте дату')
+  return value.slice(0, 10)
+}
 async function emit(t: Tx, b: import('postgres').Row, type: string) {
   const { id, biz, hall, status, starts, ends, version, payment, quote } = b
   const body = {
@@ -59,7 +62,7 @@ export async function reserve(
       b = new Date(+a + 60000 * s.duration)
     check(+a >= Date.now(), 'Выберите будущее время · ' + date)
     const busy =
-      await t`select 1 from bookings where hall=${s.hall} and status!='cancelled' and id is distinct from ${s.id ?? null}::uuid and starts<${b} and ends>${a}`
+      await t`select 1 from bookings where biz=${biz} and hall=${s.hall} and status!='cancelled' and id is distinct from ${s.id ?? null}::uuid and starts<${b} and ends>${a}`
     rows.push({ date, a, b, quote, busy: !!busy.length })
   }
   if (preview) return rows
@@ -78,7 +81,7 @@ export async function reserve(
   const ids = []
   for (const { a, b, quote } of rows) {
     const [booking] = old
-      ? await t`update bookings set hall=${s.hall},starts=${a},ends=${b},quote=${t.json(quote)},version=version+1 where id=${old.id} returning *`
+      ? await t`update bookings set hall=${s.hall},starts=${a},ends=${b},quote=${t.json(quote)},version=version+1 where biz=${biz} and id=${old.id} returning *`
       : await t`insert into bookings(biz,hall,phone,series,starts,ends,quote) values(${biz},${s.hall},${phone},${series},${a},${b},${t.json(quote)}) returning *`
     await emit(t, booking, old ? 'updated' : 'created')
     ids.push(booking.id)
@@ -94,7 +97,17 @@ export async function modify(
   external = false,
 ) {
   const { id, action } = change.parse(input)
-  const [base] = await t`select * from bookings where id=${id} and biz=${biz}`
+  const [{ policy }] = await t`select policy from businesses where id=${biz} for share`
+  const many = action === 'remaining'
+  if (many) {
+    check(staff, 'Нет доступа', 403)
+    enabled(policy, 'series')
+  }
+  // Lock the entire series in stable order before evaluating its moving time boundary.
+  const locked = await t`select * from bookings where biz=${biz} and
+    (id=${id} or (${many} and series=(select series from bookings where biz=${biz} and id=${id})))
+    order by id for update`
+  const base = locked.find((row) => row.id === id)
   check(base, 'Не найдено', 404)
   check(
     staff ||
@@ -103,14 +116,12 @@ export async function modify(
     'Нет доступа',
     403,
   )
-  const [{ policy }] = await t`select policy from businesses where id=${biz} for share`
   if (action === 'paid' || action === 'refunded') enabled(policy, 'payments')
-  if (action === 'remaining') enabled(policy, 'series')
   if (!staff && !external)
     check(+base.starts > Date.now() + policy.cancelHours * 3600000, 'Срок отмены истёк', 409)
-  const many = action === 'remaining'
-  const list =
-    await t`select * from bookings where biz=${biz} and (id=${id} or (${many} and series=${base.series} and starts>=${base.starts} and status!='cancelled')) order by starts for update`
+  const list = locked.filter(
+    (row) => row.id === id || (row.status !== 'cancelled' && row.starts >= base.starts),
+  )
   for (const b of list) {
     const paid = action === 'paid',
       refund = action === 'refunded'
@@ -121,7 +132,7 @@ export async function modify(
     }
     const status = paid || refund ? b.status : action === 'cancel' || many ? 'cancelled' : action
     const [next] =
-      await t`update bookings set payment=${paid || refund ? action : b.payment},status=${status},version=version+1 where id=${b.id} returning *`
+      await t`update bookings set payment=${paid || refund ? action : b.payment},status=${status},version=version+1 where biz=${biz} and id=${b.id} returning *`
     if (!external) await emit(t, next, action === 'cancel' || many ? 'cancelled' : 'updated')
   }
   return { ok: true }
