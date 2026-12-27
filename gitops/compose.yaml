@@ -1,0 +1,11 @@
+x-release: &release
+  image: ${IPANEMA_IMAGE:?missing release}
+  pull_policy: missing
+
+services:
+  migrate:
+    <<: *release
+    build: !reset null
+  api: *release
+  mock: *release
+  worker: *release
