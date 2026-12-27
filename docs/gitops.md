@@ -19,7 +19,7 @@ Clone main to `/srv/ipanema` under that account. Run `sh ops/init.sh` once there
 */5 * * * * cd /srv/ipanema && flock -n .git/reconcile.lock bash -ec 'git pull --ff-only origin main && bash gitops/reconcile.sh'
 ```
 
-Keep the checkout clean on main. Collect cron output and alert on failures. Each pass applies the selected digest to migrations, API, worker and mock, restores declared replica counts and checks the proxy's database-backed health endpoint. Avoid running an independent replica controller against the same project. A failed pull skips that pass. A failed deployment can leave a partial rollout and is retried on the next pass. The initial `disabled` value leaves any existing stack untouched.
+Keep the checkout clean on main. Collect cron output and alert on failures. On both deploy and rollback, the selected worker image must receive a Redis PONG and authenticate to RabbitMQ before migrations and application startup. The probe retries every two seconds for up to 120 seconds. Failure stops that pass. Each successful pass applies the selected digest to migrations, API, worker and mock, restores declared replica counts and checks the proxy's database-backed health endpoint. Avoid running an independent replica controller against the same project. A failed pull skips that pass. A failed deployment can leave a partial rollout and is retried on the next pass. The initial `disabled` value leaves any existing stack untouched.
 
 ## Rollback
 

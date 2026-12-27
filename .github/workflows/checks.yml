@@ -10,7 +10,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,28 +35,9 @@ jobs:
           docker compose build migrate
           docker compose up -d --no-build cache broker
       - name: Wait for Redis and RabbitMQ using the worker credentials
-        timeout-minutes: 2
+        timeout-minutes: 3
         run: |
-          docker compose run --rm --no-deps -T worker node --input-type=module <<'JS'
-          import { Redis } from 'ioredis'
-          import amqp from 'amqplib'
-          import { setTimeout as sleep } from 'node:timers/promises'
-
-          const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 1 })
-          redis.on('error', (err) => console.warn(err.message))
-          for (;;) {
-            try {
-              if (await redis.ping() !== 'PONG') throw new Error('Redis not ready')
-              const connection = await amqp.connect(process.env.AMQP_URL)
-              await connection.close()
-              break
-            } catch (err) {
-              console.warn(err.message)
-              await sleep(2000)
-            }
-          }
-          redis.disconnect()
-          JS
+          docker compose run --rm --no-deps -T worker node --input-type=module < gitops/wait-for-services.mjs
       - name: Start application services
         run: |
           docker compose up -d --no-build proxy worker mock

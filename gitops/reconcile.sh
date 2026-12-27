@@ -19,5 +19,8 @@ export IPANEMA_IMAGE
 compose=(docker compose -f compose.yaml -f gitops/compose.yaml)
 "${compose[@]}" config -q
 if [[ ${1:-} == --check ]]; then exit 0; fi
+"${compose[@]}" up -d --no-build cache broker
+# Feed the probe over stdin so it also works with images predating this script.
+"${compose[@]}" run --rm --no-deps -T worker node --input-type=module < gitops/wait-for-services.mjs
 "${compose[@]}" up -d --no-build --remove-orphans
 curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8086/health
