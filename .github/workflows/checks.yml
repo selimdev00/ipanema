@@ -33,7 +33,33 @@ jobs:
           sh ops/init.sh
           bash gitops/reconcile.sh --check
           docker compose build migrate
-          docker compose up -d --no-build cache broker proxy worker mock
+          docker compose up -d --no-build cache broker
+      - name: Wait for Redis and RabbitMQ using the worker credentials
+        timeout-minutes: 2
+        run: |
+          docker compose run --rm --no-deps -T worker node --input-type=module <<'JS'
+          import { Redis } from 'ioredis'
+          import amqp from 'amqplib'
+          import { setTimeout as sleep } from 'node:timers/promises'
+
+          const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 1 })
+          redis.on('error', (err) => console.warn(err.message))
+          for (;;) {
+            try {
+              if (await redis.ping() !== 'PONG') throw new Error('Redis not ready')
+              const connection = await amqp.connect(process.env.AMQP_URL)
+              await connection.close()
+              break
+            } catch (err) {
+              console.warn(err.message)
+              await sleep(2000)
+            }
+          }
+          redis.disconnect()
+          JS
+      - name: Start application services
+        run: |
+          docker compose up -d --no-build proxy worker mock
           curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8086/health
       - run: npm run e2e
       - name: Tenant isolation, SSE and webhook delivery
