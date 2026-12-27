@@ -1,0 +1,209 @@
+import { useState } from 'react'
+import { Action, Button, Choice, Field, Modal, SaveForm, Toggle } from '../../shared/ui'
+import { save } from '../../shared/api'
+type Subscription = {
+  id: string
+  name: string
+  target: string
+  enabled: boolean
+  types: string[]
+  secret: string
+  timeout: number
+  attempts: number
+  backoff: number
+}
+export type Hooks = {
+  settings: { enabled: boolean; secret: string; zone: string }
+  targets: string[]
+  subscriptions: Subscription[]
+  events: {
+    id: string
+    body: { id: string; type: string }
+    subscription: string
+    delivered: string | null
+    error: string | null
+    attempts: number
+    history: { at: string; error: string | null }[]
+  }[]
+}
+const types = ['booking.created', 'booking.updated', 'booking.cancelled']
+function Editor({
+  biz,
+  initial,
+  targets,
+  close,
+}: {
+  biz: string
+  initial?: Subscription
+  targets: string[]
+  close: () => void
+}) {
+  const [target, T] = useState(initial?.target ?? targets[0])
+  return (
+    <Modal title={initial ? 'Настройки подписки' : 'Новая подписка'} close={close}>
+      <SaveForm
+        title="Сохранить подписку"
+        submit={async (form) => {
+          if (!form.has('types')) throw Error('Выберите хотя бы одно событие')
+          await save('subscription', {
+            biz,
+            id: initial?.id,
+            name: form.get('name'),
+            target,
+            enabled: form.has('enabled'),
+            types: form.getAll('types'),
+            timeout: Number(form.get('timeout')),
+            attempts: Number(form.get('attempts')),
+            backoff: Number(form.get('backoff')),
+          })
+          close()
+        }}
+      >
+        <Field
+          label="Название подписки"
+          name="name"
+          required
+          maxLength={64}
+          defaultValue={initial?.name}
+        />
+        <label>
+          Получатель
+          <Choice
+            label="Получатель"
+            value={target}
+            options={targets.map((v) => [v, v])}
+            onChange={T}
+          />
+        </label>
+        <fieldset>
+          <legend className="font-semibold">События бронирования</legend>
+          {types.map((t) => (
+            <Toggle
+              key={t}
+              name="types"
+              value={t}
+              checked={initial?.types.includes(t) ?? true}
+              label={t}
+            />
+          ))}
+        </fieldset>
+        <Field
+          label="Таймаут, мс"
+          name="timeout"
+          type="number"
+          required
+          min={100}
+          max={5000}
+          defaultValue={initial?.timeout ?? 2000}
+        />
+        <div className="grid grid-cols-2 items-end gap-3">
+          <Field
+            label="Число попыток"
+            type="number"
+            required
+            min={1}
+            max={8}
+            name="attempts"
+            defaultValue={initial?.attempts ?? 5}
+          />
+          <Field
+            label="Задержка, с"
+            type="number"
+            required
+            min={1}
+            max={60}
+            name="backoff"
+            defaultValue={initial?.backoff ?? 5}
+          />
+        </div>
+        <Toggle name="enabled" label="Подписка активна" checked={initial?.enabled ?? true} />
+      </SaveForm>
+    </Modal>
+  )
+}
+export function Subscriptions({ biz, details }: { biz: string; details: Hooks }) {
+  const { settings, targets, subscriptions, events } = details
+  const [edit, E] = useState<Subscription | null>()
+  return (
+    <div className="grid gap-5">
+      <section>
+        <div className="flex flex-wrap justify-between items-start gap-3">
+          <div>
+            <h2>Вебхуки</h2>
+            <p>{settings.enabled ? 'Доставка включена' : 'Доставка отключена для всех подписок'}</p>
+          </div>
+          <Action
+            secondary
+            run={() => save('admin', { action: 'hooks', biz, enabled: !settings.enabled })}
+          >
+            {settings.enabled ? 'Отключить интеграцию' : 'Включить интеграцию'}
+          </Action>
+        </div>
+        <details className="mt-3">
+          <summary className="cursor-pointer">Учебная CRM · POST /api/v1/incoming</summary>
+          <code className="break-all">Bearer {settings.secret}</code>
+        </details>
+      </section>
+      <section>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2>Подписки</h2>
+          {targets.length ? (
+            <Button className="primary" onClick={() => E(null)}>
+              Добавить подписку
+            </Button>
+          ) : (
+            <p>Нет доступных получателей</p>
+          )}
+        </div>
+        {subscriptions.map((s) => (
+          <div key={s.id} className="row">
+            <div className="min-w-0 wrap-anywhere">
+              <strong>{s.name}</strong> · {s.target} · {s.enabled ? 'Активна' : 'Отключена'}
+              <p>{s.types.join(', ')}</p>
+              <details>
+                <summary className="cursor-pointer">Секрет подписки</summary>
+                <code>{s.secret}</code>
+              </details>
+            </div>
+            <Button className="soft" onClick={() => E(s)}>
+              Изменить
+            </Button>
+          </div>
+        ))}
+        {edit !== undefined && (
+          <Editor
+            biz={biz}
+            targets={targets}
+            initial={edit ?? undefined}
+            close={() => E(undefined)}
+          />
+        )}
+      </section>
+      <section>
+        <h2>История доставки</h2>
+        {!events.length && <p>Создайте бронь, чтобы увидеть исходящее событие.</p>}
+        {events.map((e) => (
+          <div key={e.id} className="row">
+            <div className="min-w-0 wrap-anywhere">
+              <strong>{e.body.type}</strong> · {e.body.id.slice(0, 8)} ·{' '}
+              {subscriptions.find((s) => s.id === e.subscription)?.name ?? e.subscription}
+              <p>{e.delivered ? 'Доставлено' : e.error || 'В очереди'}</p>
+              <details>
+                <summary className="cursor-pointer">Попытки ({e.history.length})</summary>
+                {e.history.map((h, i) => (
+                  <p key={i}>
+                    {new Date(h.at).toLocaleString('ru-RU', { timeZone: settings.zone })} ·{' '}
+                    {h.error || 'Доставлено'}
+                  </p>
+                ))}
+              </details>
+            </div>
+            <Action secondary run={() => save('admin', { biz, action: 'retry', id: e.id })}>
+              Повторить
+            </Action>
+          </div>
+        ))}
+      </section>
+    </div>
+  )
+}

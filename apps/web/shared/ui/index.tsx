@@ -163,3 +163,63 @@ export function Action({
     </>
   )
 }
+export function SaveForm({
+  children,
+  submit,
+  title,
+}: {
+  children: ReactNode
+  submit: (data: FormData) => Promise<unknown>
+  title: string
+}) {
+  const [pending, wait] = useState(false),
+    [error, set] = useState('')
+  return (
+    <form
+      className="grid gap-4 min-w-0"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (pending) return
+        set('')
+        wait(true)
+        try {
+          await submit(new FormData(e.currentTarget))
+        } catch (err) {
+          set((err as Error).message)
+        } finally {
+          wait(false)
+        }
+      }}
+    >
+      {children}
+      {error && <p role="alert">{error}</p>}
+      <Button type="submit" className="primary justify-self-start" disabled={pending}>
+        {pending ? 'Сохраняем…' : title}
+      </Button>
+    </form>
+  )
+}
+export function Toggle({
+  name,
+  checked,
+  label,
+  value,
+}: {
+  name: string
+  checked: boolean
+  label: string
+  value?: string
+}) {
+  return (
+    <label className="flex items-center gap-2 min-h-9 cursor-pointer">
+      <input
+        className="size-5 min-h-0 accent-ink"
+        type="checkbox"
+        name={name}
+        defaultChecked={checked}
+        value={value}
+      />
+      {label}
+    </label>
+  )
+}

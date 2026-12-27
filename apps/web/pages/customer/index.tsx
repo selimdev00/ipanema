@@ -1,22 +1,27 @@
 import { useState } from 'react'
 import { useApi, save } from '../../shared/api'
 import { useSession } from '../../entities/session'
-import { now, money, clock, minutes } from '../../entities/hall'
-import type { Booking, Calendar } from '../../entities/booking'
+import { money, localTime } from '../../entities/hall'
+import { useCalendar } from '../../entities/booking/calendar'
+import type { Booking } from '../../entities/booking'
 import { Action, Navigation, Button } from '../../shared/ui'
 import { Auth } from '../../features/auth'
 import { Schedule } from '../../widgets/calendar'
 export function Customer({ biz }: { biz: string }) {
-  const [date, D] = useState(now().slice(0, 10)),
-    [tab, T] = useState('book'),
+  const [tab, T] = useState('book'),
     [offset, O] = useState(0)
   const { data: me } = useSession()
-  const { data, error } = useApi<Calendar>('calendar', { biz, date, public: true })
-  const mine = useApi<(Booking & { name: string; company: string; site: string })[]>(
-    'mine',
-    { offset },
-    !!me?.phone && tab === 'mine',
-  )
+  const { data, error, date, pick: D } = useCalendar(biz, true)
+  const mine = useApi<
+    (Booking & {
+      name: string
+      company: string
+      zone: string
+      currency: string
+      cancelHours: number
+      site: string
+    })[]
+  >('mine', { offset }, !!me?.phone && tab === 'mine')
   return (
     <>
       <h1>{data?.business.name}</h1>
@@ -33,9 +38,16 @@ export function Customer({ biz }: { biz: string }) {
         {tab === 'book' && data && (
           <>
             <p className="mb-4">
-              Выберите начало аренды. Цены указаны за выбранную длительность, время московское.
+              Выберите начало аренды. Цены указаны за выбранную длительность. Часовой пояс —{' '}
+              {data.business.zone}.
             </p>
-            <Schedule biz={biz} date={date} pick={D} data={data} />
+            <Schedule
+              key={JSON.stringify(data.business.policy)}
+              biz={biz}
+              date={date}
+              pick={D}
+              data={data}
+            />
           </>
         )}
         {tab === 'mine' &&
@@ -50,22 +62,30 @@ export function Customer({ biz }: { biz: string }) {
               {mine.data?.map((b) => (
                 <div key={b.id} className="row">
                   <strong>
-                    {b.company} · {b.site} · {b.name}
+                    {b.company} ·{' '}
+                    {b.site &&
+                      b.biz === biz &&
+                      data?.business.policy.flags.locations &&
+                      b.site + ' · '}{' '}
+                    {b.name}
                   </strong>
                   <span>
-                    {new Date(b.starts).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' })}{' '}
-                    · {clock(minutes(b.starts))}
+                    {localTime(b.zone, new Date(b.starts))} · {b.zone}
                   </span>
-                  {money(b.quote.total)}
+                  {money(b.quote.total, b.currency)}
                   {b.status === 'cancelled' ? (
                     'Отменено'
-                  ) : Date.parse(b.starts) > Date.now() ? (
+                  ) : Date.parse(b.starts) - b.cancelHours * 3600000 > Date.now() ? (
                     <Action
                       secondary
                       run={() => save('change', { biz: b.biz, action: 'cancel', id: b.id })}
                     >
                       Отменить бронь
                     </Action>
+                  ) : Date.parse(b.starts) > Date.now() ? (
+                    'Отмена закрыта за ' + b.cancelHours + ' ч до начала'
+                  ) : Date.parse(b.ends) > Date.now() ? (
+                    'Идёт аренда'
                   ) : (
                     'Завершено'
                   )}

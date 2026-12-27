@@ -1,7 +1,8 @@
+import type { Business } from '../../entities/booking'
 import { useState } from 'react'
 import { Action, Button, Choice, Field, Modal } from '../../shared/ui'
 import { save } from '../../shared/api'
-import { days, times, type Config, type Hall, type Site } from '../../entities/hall'
+import { unit, days, times, type Config, type Hall, type Site } from '../../entities/hall'
 const week = [1, 2, 3, 4, 5, 6, 0]
 function Week({ value, set }: { value: number[]; set: (v: number[]) => void }) {
   return (
@@ -20,16 +21,22 @@ function Week({ value, set }: { value: number[]; set: (v: number[]) => void }) {
   )
 }
 export function HallEditor({
+  business,
   hall,
   sites,
   biz,
   close,
 }: {
+  business: Business
   hall?: Hall
   sites: Site[]
   biz: string
   close: () => void
 }) {
+  const {
+    currency,
+    policy: { interval, flags },
+  } = business
   const [name, N] = useState(hall?.name ?? ''),
     [site, S] = useState(hall?.site ?? sites[0].id),
     [c, C] = useState<Config>(
@@ -38,7 +45,14 @@ export function HallEditor({
   return (
     <Modal title={hall ? 'Настройки зала' : 'Новый зал'} close={close}>
       <Field label="Название" value={name} onChange={(e) => N(e.target.value)} />
-      <Choice label="Филиал" value={site} options={sites.map((s) => [s.id, s.name])} onChange={S} />
+      {flags.locations && (
+        <Choice
+          label="Филиал"
+          value={site}
+          options={sites.map((s) => [s.id, s.name])}
+          onChange={S}
+        />
+      )}
       <Week value={c.days} set={(days) => C({ ...c, days })} />
       <div className="flex gap-2">
         {(['open', 'close'] as const).map((k) => (
@@ -46,13 +60,13 @@ export function HallEditor({
             key={k}
             label={k === 'open' ? 'Открытие' : 'Закрытие'}
             value={String(c[k])}
-            options={times()}
+            options={times(0, 1440, interval)}
             onChange={(s) => C({ ...c, [k]: +s })}
           />
         ))}
       </div>
       <Field
-        label="Базовый тариф, ₽/час"
+        label={'Базовый тариф, ' + unit(currency) + '/час'}
         type="number"
         value={c.base}
         onChange={(e) => C({ ...c, base: +e.target.value })}
@@ -69,7 +83,7 @@ export function HallEditor({
                   key={k}
                   label={k === 'from' ? 'С' : 'До'}
                   value={String(r[k])}
-                  options={times()}
+                  options={times(0, 1440, interval)}
                   onChange={(s) => patch({ [k]: +s })}
                 />
               ))}
@@ -77,14 +91,14 @@ export function HallEditor({
             <div className="flex gap-2">
               <Field
                 type="number"
-                step={30}
+                step={interval}
                 label="От скольких минут"
                 value={r.min}
                 onChange={(e) => patch({ min: +e.target.value })}
               />
               <Field
                 type="number"
-                label="₽/час"
+                label={unit(currency) + '/час'}
                 value={r.rate}
                 onChange={(e) => patch({ rate: +e.target.value })}
               />
