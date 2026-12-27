@@ -1,0 +1,1 @@
+alter table businesses add column policy jsonb not null default '{"interval":30,"repeatWeeks":1,"maxCount":52,"cancelHours":0,"flags":{"series":true,"discounts":true,"analytics":true,"payments":true,"locations":true,"hooks":true},"limits":{}}';

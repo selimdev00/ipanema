@@ -1,4 +1,5 @@
-import {streams} from './stream.ts'
+import { settings as policySchema, enabled } from '../../packages/domain/policy.ts'
+import { streams } from './stream.ts'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import { z } from 'zod'
@@ -15,7 +16,7 @@ if (process.env.DEMO !== '1') throw Error('Demo only')
 const app = Fastify({ bodyLimit: 65536 })
 await app.register(cookie)
 const redis = new Redis(process.env.REDIS_URL!, { enableOfflineQueue: false, commandTimeout: 400 })
-streams(app,redis)
+streams(app, redis)
 redis.on('error', () => {})
 collectDefaultMetrics()
 const count = new Counter({ name: 'ipa_requests', help: 'Requests', labelNames: ['code', 'route'] })
@@ -74,9 +75,16 @@ app.post(api + ':op', async (req, r) => {
     ? await db`select phone from sessions where id=${sid} and expires>now()`
     : []
   const actor = session?.phone as string
-  const limit = op === 'login' ? 30 : 600
+  const scoped = !['login', 'logout', 'me', 'mine', 'create'].includes(op)
+  const tenant = scoped ? z.uuid().parse(p.biz) : null
+  const [company] = tenant ? await db`select policy from businesses where id=${tenant}` : []
+  if (tenant) check(company, 'Компания не найдена', 404)
+  const policy = company?.policy
+  const limit = op === 'login' ? 30 : Number(policy?.limits[op] ?? 600)
   const key =
     'rate:' +
+    (tenant ?? 'global') +
+    ':' +
     op +
     ':' +
     (actor || req.headers['x-real-ip'] || req.ip) +
@@ -110,7 +118,7 @@ app.post(api + ':op', async (req, r) => {
         : [],
     }
   if (op === 'mine' && actor)
-    return db`select k.*,h.name,b.name company,s.name site from bookings k join halls h on h.id=k.hall join sites s on s.id=h.site join businesses b on b.id=k.biz where k.phone=${actor} order by (k.starts>=now()) desc,k.starts offset ${z
+    return db`select k.*,h.name,b.name company,b.zone,b.currency,(b.policy->>'cancelHours')::int as "cancelHours",s.name site from bookings k join halls h on h.id=k.hall join sites s on s.id=h.site join businesses b on b.id=k.biz where k.phone=${actor} order by (k.starts>=now()) desc,k.starts offset ${z
       .number()
       .int()
       .nonnegative()
@@ -126,7 +134,8 @@ app.post(api + ':op', async (req, r) => {
   if (op === 'calendar') {
     const date = z.iso.date().parse(p.date)
     const privateView = staff && !p.public
-    const [business] = await db`select id,name,zone,currency from businesses where id=${biz}`
+    const [business] =
+      await db`select id,name,zone,currency,policy-'limits' as policy from businesses where id=${biz}`
     check(business, 'Компания не найдена', 404)
     let halls
     const cacheKey = 'halls:' + biz
@@ -150,16 +159,23 @@ app.post(api + ':op', async (req, r) => {
   }
   if (op === 'preview') return db.begin((t) => reserve(t, biz!, actor, staff, p, true))
   if (op === 'details' && staff) {
-    const [settings] = await db`select secret,enabled from businesses where id=${biz}`
+    const [settings] =
+      await db`select secret,enabled,zone,currency,policy from businesses where id=${biz}`
     return {
       settings,
-      promos: await db`select *,until::text from promos where biz=${biz}`,
-      events: await db`select * from events where biz=${biz} order by created desc limit 30`,
-      refunds:
-        await db`select * from bookings where biz=${biz} and status='cancelled' and payment='paid'`,
+      promos: !policy.flags.discounts
+        ? []
+        : await db`select *,until::text from promos where biz=${biz}`,
+      events: !policy.flags.hooks
+        ? []
+        : await db`select * from events where biz=${biz} order by created desc limit 30`,
+      refunds: !policy.flags.payments
+        ? []
+        : await db`select * from bookings where biz=${biz} and status='cancelled' and payment='paid'`,
     }
   }
   if (op === 'report' && staff) {
+    enabled(policy, 'analytics')
     const from = z.iso.date().parse(p.from),
       to = z.iso.date().parse(p.to)
     check(to >= from && dayPlus(from, 365) >= to, 'Выберите период до года')
@@ -171,6 +187,8 @@ select h.id,h.name,h.site,
 from halls h cross join period where h.biz=${biz} order by name`
   }
   if (external) {
+    enabled(policy, 'hooks')
+    check(req.headers.authorization?.startsWith('Bearer '), 'Ключ отклонён', 401)
     check(
       (
         await db`select 1 from businesses where id=${biz} and secret::text=${req.headers.authorization?.slice(7) ?? ''} and enabled`
@@ -183,7 +201,7 @@ from halls h cross join period where h.biz=${biz} order by name`
   const owner = (external ? 'partner:' + biz : actor) + ':' + op
   const hash = createHash('sha256').update(JSON.stringify(p)).digest('hex')
   const stop = acquisition.startTimer()
-  const answer=await db.begin(async (t) => {
+  const answer = await db.begin(async (t) => {
     stop()
     const created =
       await t`insert into requests(actor,key,payload) values(${owner},${idem},${hash}) on conflict do nothing returning key`
@@ -197,7 +215,14 @@ from halls h cross join period where h.biz=${biz} order by name`
     await t`insert into audit(actor,action,biz) values(${owner},${op + ':' + (p.action ?? '')},${biz})`
     return result
   })
-  if(biz){await redis.multi().del('halls:'+biz).publish('calendar',biz).exec().catch(()=>null)}
+  if (biz) {
+    await redis
+      .multi()
+      .del('halls:' + biz)
+      .publish('calendar', biz)
+      .exec()
+      .catch(() => null)
+  }
   return answer
   async function write(t: Tx): Promise<unknown> {
     if (op === 'create') {
@@ -209,8 +234,29 @@ from halls h cross join period where h.biz=${biz} order by name`
     }
     if (op === 'book') return reserve(t, biz!, actor, staff, p, false)
     if (op === 'change' || external) return modify(t, biz!, actor, staff, p, external)
+    if (staff && op === 'policy') {
+      const a = policySchema.parse(p)
+      const [existing] = await t`select zone,currency from businesses where id=${biz} for update`
+      if (existing.zone !== a.zone || existing.currency !== a.currency)
+        check(
+          !(await t`select 1 from bookings where biz=${biz} limit 1`).length,
+          'После первой брони валюта и часовой пояс фиксируются',
+          409,
+        )
+      await t`update businesses set zone=${a.zone},currency=${a.currency},policy=${t.json(a.policy)} where id=${biz}`
+      return { ok: true }
+    }
     check(staff && op === 'admin', 'Нет доступа', 403)
     const a = admin.parse(p)
+    if (a.action === 'site') enabled(policy, 'locations')
+    if (a.action === 'promo') enabled(policy, 'discounts')
+    if (a.action === 'retry' || a.action === 'hooks') enabled(policy, 'hooks')
+    if (a.action === 'hall' && !policy.flags.locations) {
+      const [site] = a.id
+        ? await t`select site as id from halls where id=${a.id} and biz=${biz}`
+        : await t`select id from sites where biz=${biz} order by name limit 1`
+      a.site = site?.id
+    }
     if (a.action === 'site') await t`insert into sites(biz,name) values(${biz},${a.name})`
     if (a.action === 'hall') {
       validate(a.config)

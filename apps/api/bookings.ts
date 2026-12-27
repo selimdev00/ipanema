@@ -1,3 +1,4 @@
+import { enabled, validSlot } from '../../packages/domain/policy.ts'
 import { randomUUID } from 'node:crypto'
 import { slot, change } from '../../packages/contracts/index.ts'
 import { price, requireThat as check } from '../../packages/domain/pricing.ts'
@@ -33,8 +34,9 @@ export async function reserve(
   check(!s.id || s.count === 1, 'Переносите по одной записи')
   check(!(s.promo && s.discount), 'Выберите одну скидку')
   const [h] =
-    await t`select h.*,b.zone from halls h join businesses b on b.id=h.biz where h.id=${s.hall} and h.biz=${biz} for share of h`
+    await t`select h.*,b.zone,b.policy from halls h join businesses b on b.id=h.biz where h.id=${s.hall} and h.biz=${biz} for share of h,b`
   check(h, 'Зал не найден', 404)
+  validSlot(h.policy, s)
   const [old] = s.id
     ? await t`select * from bookings where biz=${biz} and id=${s.id} and status!='cancelled' for update`
     : []
@@ -46,7 +48,7 @@ export async function reserve(
   const series = s.count > 1 ? randomUUID() : null
   const rows = []
   for (let i = 0; i < s.count; i++) {
-    const date = dayPlus(s.date, i * 7)
+    const date = dayPlus(s.date, i * 7 * h.policy.repeatWeeks)
     check(!s.promo || (promo && promo.until >= date), 'Промокод недействителен · ' + date)
     const quote = price(h.config, date, s.start, s.duration, promo?.discount ?? s.discount)
     const [time] =
@@ -99,6 +101,11 @@ export async function modify(
     'Нет доступа',
     403,
   )
+  const [{ policy }] = await t`select policy from businesses where id=${biz} for share`
+  if (action === 'paid' || action === 'refunded') enabled(policy, 'payments')
+  if (action === 'remaining') enabled(policy, 'series')
+  if (!staff && !external)
+    check(+base.starts > Date.now() + policy.cancelHours * 3600000, 'Срок отмены истёк', 409)
   const many = action === 'remaining'
   const list =
     await t`select * from bookings where biz=${biz} and (id=${id} or (${many} and series=${base.series} and starts>=${base.starts} and status!='cancelled')) order by starts for update`
