@@ -48,16 +48,23 @@ export async function configure(
       : await t`select id from sites where biz=${biz} order by name limit 1`
     a.site = site?.id
   }
-  if (a.action === 'site') await t`insert into sites(biz,name) values(${biz},${a.name})`
+  if (a.action === 'site') {
+    const [site] = await t`insert into sites(biz,name) values(${biz},${a.name}) returning id`
+    return { ok: true, id: site.id }
+  }
   if (a.action === 'hall') {
     validate(a.config)
     if (a.id) {
       const rows =
         await t`update halls set site=${a.site},name=${a.name},config=${t.json(a.config)} where biz=${biz} and id=${a.id} returning id`
       check(rows.length, 'Зал не найден', 404)
-    } else
-      await t`insert into halls(biz,site,name,config) values(${biz},${a.site},${a.name},${t.json(a.config)})`
+    } else {
+      const [hall] =
+        await t`insert into halls(biz,site,name,config) values(${biz},${a.site},${a.name},${t.json(a.config)}) returning id`
+      a.id = hall.id
+    }
     await t`update businesses set hall_revision=hall_revision+1 where id=${biz}`
+    return { ok: true, id: a.id }
   }
   if (a.action === 'promo')
     await t`insert into promos values(${biz},${a.code.toUpperCase()},${t.json(a.discount)},${a.until}) on conflict(biz,code) do update set discount=excluded.discount,until=excluded.until`

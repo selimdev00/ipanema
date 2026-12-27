@@ -222,7 +222,7 @@ function Settings({ biz, data, details }: Props) {
             title="Добавить"
             submit={async () => {
               if (!name.trim()) throw Error('Введите название филиала')
-              await save('admin', { biz, action: 'site', name })
+              await save('site', { biz, name })
               N('')
             }}
           >
@@ -250,7 +250,7 @@ function Settings({ biz, data, details }: Props) {
             title="Сохранить"
             submit={async () => {
               if (!code.trim()) throw Error('Введите промокод')
-              await save('admin', { biz, action: 'promo', code, discount: { kind, value }, until })
+              await save('promo', { biz, code, discount: { kind, value }, until })
               C('')
             }}
           >
@@ -315,7 +315,7 @@ function Refunds({ data, details }: Pick<Props, 'data' | 'details'>) {
             <span>{label}</span>
             <Action
               confirmation={'Подтвердить возврат оплаты? ' + label}
-              run={() => save('change', { biz, id: b.id, action: 'refunded' })}
+              run={() => save('refund', { biz, id: b.id })}
             >
               Отметить возврат
             </Action>

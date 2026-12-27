@@ -67,7 +67,7 @@ function Editor({
         title="Сохранить подписку"
         submit={async (form) => {
           if (!form.has('types')) throw Error('Выберите хотя бы одно событие')
-          await save('subscription', {
+          await save(initial ? 'editSubscription' : 'subscription', {
             biz,
             id: initial?.id,
             name: form.get('name'),
@@ -157,12 +157,13 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
           <Action
             secondary
             confirmation={settings.enabled ? 'Отключить доставку для всех подписок?' : undefined}
-            run={() => save('admin', { action: 'hooks', biz, enabled: !settings.enabled })}
+            run={() => save('hooks', { biz, enabled: !settings.enabled })}
           >
             {settings.enabled ? 'Отключить интеграцию' : 'Включить интеграцию'}
           </Action>
         </div>
-        <Disclosure title={<>Учебная CRM · POST /api/v1/incoming</>}>
+        <Disclosure title="Учебная CRM · входящие события">
+          <code className="block break-all">POST /api/v2/businesses/{biz}/webhook-events</code>
           <code className="break-all">Bearer {settings.secret}</code>
         </Disclosure>
       </section>
@@ -221,7 +222,7 @@ export function Subscriptions({ biz, details }: { biz: string; details: Hooks })
                 ))}
               </Disclosure>
             </div>
-            <Action secondary run={() => save('admin', { biz, action: 'retry', id: e.id })}>
+            <Action secondary run={() => save('retry', { biz, id: e.id })}>
               Повторить
             </Action>
           </div>

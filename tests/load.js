@@ -18,9 +18,7 @@ export default function () {
   const date = new Date(Date.UTC(2024, 0, 1 + (Math.floor(i / 10) % 100)))
     .toISOString()
     .slice(0, 10)
-  const response = http.post('http://proxy/api/v1/calendar', JSON.stringify({ biz, date }), {
-    headers: { 'Content-Type': 'application/json' },
-  })
+  const response = http.get('http://proxy/api/v2/businesses/' + biz + '/calendar?date=' + date)
   check(response, {
     'calendar returns seeded day': (r) => {
       if (r.status !== 200) return false

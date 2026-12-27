@@ -1,3 +1,4 @@
+import { requestData } from './rest.ts'
 import {
   Injectable,
   Inject,
@@ -38,12 +39,7 @@ export class Access implements CanActivate {
       .getResponse<FastifyReply>()
       .header('X-Instance', hostname())
       .header('Cache-Control', 'no-store')
-    const op = req.routeOptions.url!.split('/').at(-1)!
-    check(
-      req.headers['content-type']?.split(';')[0].trim().toLowerCase() === 'application/json',
-      'JSON only',
-    )
-    const p = z.record(z.string(), z.unknown()).parse(req.body)
+    const { op, p } = requestData(req, ctx.getHandler())
     const sid = z.uuid().safeParse(req.cookies.sid).data
     const db = this.db
     const [session] = sid

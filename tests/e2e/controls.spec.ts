@@ -86,10 +86,10 @@ test('first studio form validates and reports service errors without losing inpu
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 680 })
-  await page.route('**/api/v1/me', (route) =>
+  await page.route('**/api/v2/session', (route) =>
     route.fulfill({ json: { phone: '+79990000001', businesses: [] } }),
   )
-  await page.route('**/api/v1/create', (route) =>
+  await page.route('**/api/v2/businesses', (route) =>
     route.fulfill({ status: 503, json: { error: 'Сервис недоступен' } }),
   )
   await page.goto('/')

@@ -1,3 +1,6 @@
+import { Res } from '@nestjs/common'
+import type { FastifyReply } from 'fastify'
+import { Resource } from './rest.ts'
 import { Inject, Injectable, Module, Controller, UseGuards, Post, HttpCode } from '@nestjs/common'
 import { z } from 'zod'
 import { requireThat as check } from '../../packages/domain/pricing.ts'
@@ -76,13 +79,87 @@ class CommandsController {
   constructor(@Inject(Commands) private readonly service: Commands) {}
   @Post(['create', 'book', 'change', 'incoming', 'admin', 'policy', 'subscription'])
   @HttpCode(200)
-  execute(@Current() scope: Scope) {
+  async execute(@Current() scope: Scope) {
+    const result = await this.service.run(scope)
+    // Keep the original v1 acknowledgement shape.
+    return scope.op === 'admin' ? { ok: true } : result
+  }
+}
+@Controller('api/v2')
+@UseGuards(Access)
+class BookingResources {
+  constructor(@Inject(Commands) private readonly service: Commands) {}
+  @Resource('book') async book(
+    @Current() scope: Scope,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = (await this.service.run(scope)) as { ids: string[] }
+    if (result.ids.length === 1)
+      reply.header('Location', '/api/v2/businesses/' + scope.biz + '/bookings/' + result.ids[0])
+    return result
+  }
+  @Resource('move') move(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('cancel') cancel(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('status') status(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('payment') payment(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('refund') refund(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+}
+@Controller('api/v2')
+@UseGuards(Access)
+class BusinessResources {
+  constructor(@Inject(Commands) private readonly service: Commands) {}
+  @Resource('create') create(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('site') site(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('hall') hall(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('editHall') editHall(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('promo') promo(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('policy') policy(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+}
+@Controller('api/v2')
+@UseGuards(Access)
+class IntegrationResources {
+  constructor(@Inject(Commands) private readonly service: Commands) {}
+  @Resource('hooks') hooks(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('retry') retry(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('subscription') subscription(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('editSubscription') editSubscription(@Current() scope: Scope) {
+    return this.service.run(scope)
+  }
+  @Resource('incoming') incoming(@Current() scope: Scope) {
     return this.service.run(scope)
   }
 }
 @Module({
   imports: [PlatformModule],
-  controllers: [CommandsController],
+  controllers: [CommandsController, BookingResources, BusinessResources, IntegrationResources],
   providers: [Access, Commands],
 })
 export class CommandsModule {}

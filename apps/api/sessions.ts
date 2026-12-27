@@ -1,3 +1,4 @@
+import { Resource } from './rest.ts'
 import { Inject, Injectable, Module, Controller, UseGuards, Post, HttpCode } from '@nestjs/common'
 import { z } from 'zod'
 import { requireThat as check } from '../../packages/domain/pricing.ts'
@@ -69,9 +70,32 @@ class SessionsController {
     return this.service.mine(scope)
   }
 }
+@Controller('api/v2')
+@UseGuards(Access)
+class SessionResources {
+  constructor(@Inject(Sessions) private readonly service: Sessions) {}
+  @Resource('login') login(
+    @Current() scope: Scope,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    return this.service.login(scope, reply)
+  }
+  @Resource('me') me(@Current() scope: Scope) {
+    return this.service.me(scope)
+  }
+  @Resource('logout') logout(
+    @Current() scope: Scope,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    return this.service.logout(scope, reply)
+  }
+  @Resource('mine') mine(@Current() scope: Scope) {
+    return this.service.mine(scope)
+  }
+}
 @Module({
   imports: [PlatformModule],
-  controllers: [SessionsController],
+  controllers: [SessionsController, SessionResources],
   providers: [Access, Sessions],
 })
 export class SessionsModule {}

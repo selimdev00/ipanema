@@ -21,3 +21,6 @@ test "$(post me '{}')" = 200
 test "$(post book '{}')" = 502
 test "$(post login '{}')" = 502
 echo 'Read fallback preserves the JSON body and excludes writes.'
+org=http://127.0.0.1/api/v2/businesses/11111111-1111-4111-8111-111111111111
+curl -fsS --max-time 5 "$org/calendar?date=2029-03-15&public=true" | grep -q '"halls"'
+test "$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -X DELETE "$org/bookings/11111111-1111-4111-8111-111111111111")" = 502

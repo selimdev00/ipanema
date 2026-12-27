@@ -53,7 +53,7 @@ export function HallEditor({
           if (c.open >= c.close) throw Error('Закрытие должно быть позже открытия')
           if (c.rules.some((r) => !r.days.length || r.from >= r.to))
             throw Error('Проверьте дни и время действия тарифа')
-          await save('admin', { biz, action: 'hall', site, name, config: c, id: hall?.id })
+          await save(hall ? 'editHall' : 'hall', { biz, site, name, config: c, id: hall?.id })
           close()
         }}
       >

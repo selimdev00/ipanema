@@ -1,3 +1,4 @@
+import { Resource } from './rest.ts'
 import { Inject, Injectable, Module, Controller, UseGuards, Post, HttpCode } from '@nestjs/common'
 import { z } from 'zod'
 import { requireThat as check } from '../../packages/domain/pricing.ts'
@@ -14,6 +15,14 @@ class Queries {
     @Inject(SQL) private readonly db: Database,
     @Inject(CalendarCache) private readonly cache: CalendarCache,
   ) {}
+  async booking({ biz, p, staff, actor }: Scope) {
+    const db = this.db
+    const id = z.uuid().parse(p.id)
+    const [row] =
+      await db`select * from bookings where biz=${biz} and id=${id} and (${staff} or phone=${actor!})`
+    check(row, 'Бронь не найдена', 404)
+    return row
+  }
   async calendar({ biz, p, staff }: Scope) {
     const db = this.db
     const date = calendarDate.parse(p.date)
@@ -94,9 +103,29 @@ class QueriesController {
     return this.service.report(scope)
   }
 }
+@Controller('api/v2')
+@UseGuards(Access)
+class ReadResources {
+  constructor(@Inject(Queries) private readonly service: Queries) {}
+  @Resource('booking') booking(@Current() scope: Scope) {
+    return this.service.booking(scope)
+  }
+  @Resource('calendar') calendar(@Current() scope: Scope) {
+    return this.service.calendar(scope)
+  }
+  @Resource('preview') preview(@Current() scope: Scope) {
+    return this.service.preview(scope)
+  }
+  @Resource('details') details(@Current() scope: Scope) {
+    return this.service.details(scope)
+  }
+  @Resource('report') report(@Current() scope: Scope) {
+    return this.service.report(scope)
+  }
+}
 @Module({
   imports: [PlatformModule],
-  controllers: [QueriesController],
+  controllers: [QueriesController, ReadResources],
   providers: [Access, Queries],
 })
 export class QueriesModule {}

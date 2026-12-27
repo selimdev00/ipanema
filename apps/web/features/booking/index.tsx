@@ -58,8 +58,12 @@ export function BookingEditor({
   }
   const validPhone = !phone || /^\+\d{10,15}$/.test(phone)
   const { data, error, isLoading } = useApi<Quote[]>('preview', input, validPhone)
-  const change = async (action: string) => {
-    await save('change', { biz, id: b?.id, action })
+  const change = async (action: 'payment' | 'refund' | 'cancel' | 'remaining') => {
+    await save(action === 'remaining' ? 'cancel' : action, {
+      biz,
+      id: b?.id,
+      ...(action === 'remaining' ? { scope: 'remaining' } : {}),
+    })
     close()
   }
   const conflicts = data?.filter((x) => x.busy)
@@ -135,7 +139,7 @@ export function BookingEditor({
                   <Action
                     confirmation={b.payment === 'paid' ? 'Вернуть оплату за бронь?' : undefined}
                     secondary
-                    run={() => change(b.payment === 'paid' ? 'refunded' : 'paid')}
+                    run={() => change(b.payment === 'paid' ? 'refund' : 'payment')}
                   >
                     {b.payment === 'paid' ? 'Вернуть оплату' : 'Отметить оплату'}
                   </Action>
@@ -256,7 +260,10 @@ export function BookingEditor({
               disabled={!data || !!conflicts?.length}
               run={async () => {
                 try {
-                  await save('book', { ...input, prices: data?.map((x) => x.quote.total) })
+                  await save(b ? 'move' : 'book', {
+                    ...input,
+                    prices: data?.map((x) => x.quote.total),
+                  })
                   finish(summary)
                 } catch (e) {
                   await client.invalidateQueries()

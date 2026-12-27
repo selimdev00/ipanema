@@ -87,7 +87,7 @@ export function Customer({ biz }: { biz: string }) {
                       <Action
                         secondary
                         confirmation="Отменить эту бронь?"
-                        run={() => save('change', { biz: b.biz, action: 'cancel', id: b.id })}
+                        run={() => save('cancel', { biz: b.biz, id: b.id })}
                       >
                         Отменить бронь
                       </Action>

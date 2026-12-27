@@ -10,7 +10,7 @@
                      API → SSE → браузер     mock CRM → PgBouncer
 ```
 
-[Модули и критерии выделения сервисов](decisions/003-modules.md). API раздаёт SPA и обрабатывает JSON через `POST /api/v1/:op`. Схемы входных данных находятся в [contracts](../packages/contracts/index.ts), расчёт цен в [domain](../packages/domain/pricing.ts), ограничения и индексы в [SQL](../packages/database/001.sql). API и worker масштабируются независимо. См. [пулы](scaling.md), [автомасштабирование](autoscaling.md), [нагрузочные проверки](performance.md) и [GitOps](gitops.md).
+[Модули и критерии выделения сервисов](decisions/003-modules.md). API раздаёт SPA и обслуживает [ресурсы HTTP v2](api.md). Клиент и контроллеры Nest используют общую [таблицу маршрутов](../packages/contracts/http.ts). Исходные операции v1 сохранены для совместимости. Схемы входных данных находятся в [contracts](../packages/contracts/index.ts), расчёт цен в [domain](../packages/domain/pricing.ts), ограничения и индексы в [SQL](../packages/database/001.sql). API и worker масштабируются независимо. См. [пулы](scaling.md), [автомасштабирование](autoscaling.md), [нагрузочные проверки](performance.md) и [GitOps](gitops.md).
 
 ## Путь брони
 

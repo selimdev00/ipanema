@@ -18,28 +18,40 @@ for (const width of [390, 1440])
     const biz = (await page.getByRole('link', { name: /Страница клиента/ }).getAttribute('href'))!
       .split('/')
       .pop()
-    async function post(op: string, data: object) {
-      const res = await page.request.post('/api/v1/' + op, {
-        data: { biz, ...data },
+    async function request(method: string, path: string, data?: object, status = 200) {
+      const res = await page.request.fetch('/api/v2/businesses/' + biz + path, {
+        method,
+        data,
         headers: { 'Idempotency-Key': randomUUID() },
       })
-      expect(res.status()).toBe(200)
+      expect(res.status()).toBe(status)
       return res.json()
     }
     const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(
       Date.now() + 86400000,
     )
-    const [hall] = (await post('calendar', { date })).halls
-    await post('admin', { ...hall, action: 'hall', config: { ...hall.config, open: 360 } })
+    const [hall] = (await request('GET', '/calendar?date=' + date)).halls
+    const changeHours = (open: number) =>
+      request('PUT', '/halls/' + hall.id, {
+        name: hall.name,
+        site: hall.site,
+        config: { ...hall.config, open },
+      })
+    await changeHours(360)
     const {
       ids: [id],
-    } = await post('book', { date, hall: hall.id, start: 390, duration: 60, prices: [100000] })
-    await post('admin', { ...hall, action: 'hall' })
+    } = await request(
+      'POST',
+      '/bookings',
+      { date, hall: hall.id, start: 390, duration: 60, prices: [100000] },
+      201,
+    )
+    await changeHours(hall.config.open)
     await page.reload()
     await button('Вперёд').click()
     await expect.soft(page.getByTestId('reservation')).toHaveCount(1)
-    await post('change', { id, action: 'paid' })
-    await post('change', { id, action: 'cancel' })
+    await request('POST', '/bookings/' + id + '/payments', {}, 201)
+    await request('DELETE', '/bookings/' + id)
     await tab('Настройки').click()
     await page.getByRole('checkbox', { name: 'Аналитика' }).uncheck()
     await button('Сохранить настройки').click()
@@ -50,5 +62,5 @@ for (const width of [390, 1440])
     page.once('dialog', (dialog) => dialog.accept())
     await refund.click()
     await expect(page.getByRole('heading', { name: 'Возвраты за отменённые брони' })).toHaveCount(0)
-    expect((await post('details', {})).refunds).toEqual([])
+    expect((await request('GET', '/settings')).refunds).toEqual([])
   })
